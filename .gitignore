@@ -1,0 +1,5 @@
+.env
+reply.wav
+__pycache__/
+venv/
+usage_log.jsonl
