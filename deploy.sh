@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # One-command Cloud Run deploy with credit-safe limits.
-#   MODE=key    : uses the coupon project's Gemini API key, stored in Secret Manager (default)
-#   MODE=vertex : uses Vertex AI with the service account (no key at all)
-# Usage:  PROJECT_ID=my-proj COUPON_KEY=xxxx ./deploy.sh        (key mode)
-#         PROJECT_ID=my-proj MODE=vertex ./deploy.sh            (vertex mode)
+#   MODE=vertex : uses Vertex AI with the service account, no API key at all (default, recommended)
+#   MODE=key    : uses a Gemini API key from the coupon project, stored in Secret Manager
+# Usage:  PROJECT_ID=my-proj ./deploy.sh                          (vertex mode)
+#         PROJECT_ID=my-proj MODE=key COUPON_KEY=xxxx ./deploy.sh  (key mode)
 set -euo pipefail
 : "${PROJECT_ID:?set PROJECT_ID}"
-MODE="${MODE:-key}"
+MODE="${MODE:-vertex}"
 if [ "$MODE" = "vertex" ]; then REGION="${REGION:-us-central1}"; else REGION="${REGION:-asia-south1}"; fi
 SERVICE="${SERVICE:-khata-speaks}"
 gcloud config set project "$PROJECT_ID"

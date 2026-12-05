@@ -220,7 +220,13 @@ async function start(){
   src.connect(node);node.connect(mute);mute.connect(micCtx.destination);
   connectWs(true);
 }
+function resetSession(){
+  sc={u:0,r:0,o:0,c:0,g:0,e:0};lat=[];costInr=0;acts=0;
+  $('mAct').textContent=0;$('mLast').textContent='–';$('mMed').textContent='–';
+  $('trail').innerHTML='<div class="empty">Tool calls will appear here with timings.</div>';bump();
+}
 function connectWs(){
+  resetSession();
   if(!playCtx)playCtx=new (window.AudioContext||window.webkitAudioContext)({sampleRate:24000});
   status('Connecting…');
   ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');ws.binaryType='arraybuffer';

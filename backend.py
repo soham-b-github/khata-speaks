@@ -281,8 +281,9 @@ class KhataBackend:
         items = []
         for n, l in enumerate(inv["lines"], 1):
             items.append({"SlNo": str(n), "PrdDesc": self.items[l["item"]]["name"], "IsServc": "N",
-                          "HsnCd": l["hsn"], "Qty": l["qty"], "Unit": "BAG", "UnitPrice": l["rate"],
-                          "TotAmt": l["amount"], "AssAmt": l["taxable"], "GstRt": l["gst_rate"],
+                          "HsnCd": l["hsn"], "Qty": l["qty"], "Unit": "BAG",
+                          "UnitPrice": round(l["taxable"] / l["qty"], 2),      # pre-tax unit price
+                          "TotAmt": l["taxable"], "AssAmt": l["taxable"], "GstRt": l["gst_rate"],
                           "CgstAmt": l["cgst"], "SgstAmt": l["sgst"], "IgstAmt": 0, "TotItemVal": l["amount"]})
         return {"Version": "1.1", "TranDtls": {"TaxSch": "GST", "SupTyp": "B2B"},
                 "DocDtls": {"Typ": "INV", "No": inv["id"], "Dt": time.strftime("%d/%m/%Y", time.localtime(inv["ts"]))},

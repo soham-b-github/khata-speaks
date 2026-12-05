@@ -127,6 +127,8 @@ def test_multi_item_order_and_gst_einvoice():
     v = p["ValDtls"]
     assert v["TotInvVal"] == 27750 and abs(v["AssVal"] + v["CgstVal"] + v["SgstVal"] - 27750) < 0.05
     assert len(p["ItemList"]) == 2 and p["ItemList"][0]["HsnCd"] == "1006"
+    it = p["ItemList"][0]
+    assert abs(it["UnitPrice"] * it["Qty"] - it["AssAmt"]) < 0.1 and it["TotItemVal"] == 19500
     assert any(t["tool"] == "erp.post_invoice" for t in b.trail)
 
 
