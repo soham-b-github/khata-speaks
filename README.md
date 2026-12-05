@@ -14,7 +14,9 @@ Nothing is written until the trader says an explicit yes (checked in code); cred
 | `agent_config.py` | System prompt + tool declarations |
 | `backend.py` | Mock inventory/ledger/invoices, rules engine, approvals, undo |
 | `static/index.html` | Web UI: transcript, action trail, owner approval, ledger |
-| `test_backend.py` | 14 backend tests (`python test_backend.py`) |
+| `deploy.sh` / `kill_switch.sh` | One-command Cloud Run deploy with credit-safe limits / emergency stop |
+| `test_backend.py` | 19 backend tests (`python test_backend.py`) |
+| `cost_report.py` | Turns Gemini Live usage logs into a measured cost per turn / invoice |
 
 ## Run locally
 ```
@@ -34,4 +36,21 @@ gcloud run deploy khata-speaks --source . --region asia-south1 --allow-unauthent
 
 ## Notes
 - Business systems are mocked with synthetic data. `backend.py` is the adapter layer to swap for a real ledger/GST API.
-- Session limit 10 min, max 6 concurrent sessions (configurable in `.env`).
+- Public-demo guardrails (all configurable): 3-minute sessions, 3 concurrent per instance, 8 sessions per IP per hour, 150 sessions per day per instance, Cloud Run max 2 instances.
+
+## Features beyond the basics
+- **Multi-item orders** in one sentence ("10 bori chawal aur 5 bori atta").
+- **GST-ready invoices:** HSN codes, GST-inclusive rates split into taxable value + CGST/SGST, e-invoice-style JSON.
+- **ERP adapter** (`MockErpAdapter` in `backend.py`): every commit/void is posted through it (swap for a real GSP/Tally/ERP client).
+- **Noise test mode** (UI dropdown): injects synthetic market noise into the mic stream after browser noise suppression (worst case).
+- **Safety in code:** commit needs a spoken yes (verified in code), credit breaches need owner approval, void by invoice number.
+- **Session scorecard** and per-call latency (end of your speech -> first agent audio).
+
+## Measured cost (Gemini 3.8 Live paid-tier prices, Rs 90/USD assumed)
+Two 10-turn test sessions: ~Rs 14-16 each, ~Rs 1.4-1.6 per spoken turn, ~Rs 5.3 per committed invoice (incl. owner-approval detour).
+Cost grows with conversation length because the context is re-billed each turn. Optional cap:
+`CONTEXT_COMPRESSION_TRIGGER=4000` in `.env` (sliding-window compression; test before relying on it).
+
+## Credentials
+`.env` (never committed): `GEMINI_API_KEY` = free dev key, `GEMINI_API_KEY_COUPON` = coupon-project key (used only when `USE_COUPON_KEY=1`).
+On Cloud Run the key lives in Secret Manager; or run keyless with `USE_VERTEX=1` (service account + Vertex AI).

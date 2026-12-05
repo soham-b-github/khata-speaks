@@ -4,8 +4,9 @@ Gemini will call these functions as tools. All business rules live HERE in code,
 not in the prompt. Writes only happen in confirm_order() / undo_last_entry().
 """
 import difflib
-import functools
+import hashlib
 import itertools
+import json
 import time
 import unicodedata
 
@@ -49,27 +50,48 @@ def is_yes(text):
 
 
 def seed_customers():
+    # GSTINs are synthetic placeholders (not real registrations).
     return {
-        "C001": {"name": "Rahim Traders", "limit": 50000, "due": 35000,
+        "C001": {"name": "Rahim Traders", "limit": 50000, "due": 35000, "gstin": "19AAACR1111A1Z1",
                  "aliases": ["rahim", "rahim traders", "রহিম", "रहीम"]},
-        "C002": {"name": "Sharma Kirana", "limit": 100000, "due": 20000,
+        "C002": {"name": "Sharma Kirana", "limit": 100000, "due": 20000, "gstin": "19AAACS2222B1Z2",
                  "aliases": ["sharma", "sharma kirana", "শর্মা", "शर्मा"]},
-        "C003": {"name": "Das Stores", "limit": 60000, "due": 5000,
+        "C003": {"name": "Das Stores", "limit": 60000, "due": 5000, "gstin": "19AAACD3333C1Z3",
                  "aliases": ["das", "das stores", "দাস", "दास"]},
-        "C004": {"name": "Rahman Stores", "limit": 40000, "due": 10000,
+        "C004": {"name": "Rahman Stores", "limit": 40000, "due": 10000, "gstin": "19AAACR4444D1Z4",
                  "aliases": ["rahman", "rahman stores", "রহমান", "रहमान"]},
     }
 
 
 def seed_items():
+    # Rates are GST-inclusive. HSN codes / GST rates are configurable demo values - verify before real use.
     return {
-        "rice": {"name": "Rice", "rate": 1950, "stock": 180,
+        "rice": {"name": "Rice", "rate": 1950, "stock": 180, "hsn": "1006", "gst": 5.0,
                  "aliases": ["rice", "chawal", "chal", "chaal", "চাল", "चावल"]},
-        "atta": {"name": "Atta", "rate": 1650, "stock": 90,
+        "atta": {"name": "Atta", "rate": 1650, "stock": 90, "hsn": "1101", "gst": 5.0,
                  "aliases": ["atta", "aata", "আটা", "आटा"]},
-        "sugar": {"name": "Sugar", "rate": 2150, "stock": 60,
+        "sugar": {"name": "Sugar", "rate": 2150, "stock": 60, "hsn": "1701", "gst": 5.0,
                   "aliases": ["sugar", "chini", "চিনি", "चीनी"]},
     }
+
+
+SELLER = {"Gstin": "19AAACK0000K1Z9", "LglNm": "Demo Wholesale Traders", "Addr1": "Burrabazar",
+          "Loc": "Kolkata", "Pin": 700007, "Stcd": "19"}
+
+
+class MockErpAdapter:
+    """Stand-in for a GST e-invoice / ERP / Tally API. Swap this class for a real client (same two methods)."""
+
+    def __init__(self):
+        self.posted = {}
+
+    def post_invoice(self, payload):
+        irn = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:32]
+        self.posted[irn] = payload
+        return {"status": 201, "irn": irn, "ack_no": f"ACK{len(self.posted):06d}"}
+
+    def cancel_invoice(self, irn):
+        return {"status": 200, "irn": irn, "cancelled": irn in self.posted}
 
 
 class KhataBackend:
@@ -79,16 +101,16 @@ class KhataBackend:
     def reset(self):
         self.customers = seed_customers()
         self.items = seed_items()
+        self.erp = MockErpAdapter()
         self.drafts = {}
-        self.invoices = []          # committed (incl. voided)
-        self.trail = []             # action trail shown on screen
+        self.invoices = []
+        self.trail = []
         self._inv = itertools.count(1)
         self._drf = itertools.count(1)
 
-    # ---------- trail ----------
     def _log(self, tool, status, detail, ms):
-        self.trail.append({"t": time.strftime("%H:%M:%S"), "tool": tool,
-                           "status": status, "detail": detail, "ms": round(ms, 1)})
+        self.trail.append({"t": time.strftime("%H:%M:%S"), "tool": tool, "status": status,
+                           "detail": detail, "ms": round(ms, 1)})
 
     # ---------- lookups ----------
     def _match(self, query, table):
@@ -113,8 +135,7 @@ class KhataBackend:
         if not hits:
             res = {"status": "not_found", "message": f"No customer matches '{name}'."}
         elif len(hits) > 1 and hits[0][0] - hits[1][0] < AMBIGUOUS_GAP and hits[0][0] < 1.0:
-            res = {"status": "ambiguous",
-                   "candidates": [self.customers[k]["name"] for _, k in hits[:3]]}
+            res = {"status": "ambiguous", "candidates": [self.customers[k]["name"] for _, k in hits[:3]]}
         else:
             k = hits[0][1]
             c = self.customers[k]
@@ -127,17 +148,17 @@ class KhataBackend:
         hits = self._match(name, self.items)
         return hits[0][1] if hits else None
 
-    # ---------- core: prepare ----------
-    def prepare_order(self, customer, item, quantity, unit="bori", rate=None,
-                      payment="udhaar", allow_duplicate=False):
-        """Validate an order and return a draft. Does NOT write anything."""
+    # ---------- prepare (single or multi-item) ----------
+    def prepare_order(self, customer, item=None, quantity=None, unit="bori", rate=None,
+                      payment="udhaar", allow_duplicate=False, items=None):
+        """Validate an order (one or several items) and return a draft. Writes nothing."""
         t0 = time.perf_counter()
-        res = self._prepare(customer, item, quantity, unit, rate, payment, allow_duplicate)
+        res = self._prepare(customer, item, quantity, unit, rate, payment, allow_duplicate, items)
         self._log("prepare_order", res["status"], res.get("readback") or res.get("message", ""),
                   (time.perf_counter() - t0) * 1000)
         return res
 
-    def _prepare(self, customer, item, quantity, unit, rate, payment, allow_duplicate):
+    def _prepare(self, customer, item, quantity, unit, rate, payment, allow_duplicate, items):
         c = self.find_customer(customer)
         if c["status"] == "not_found":
             return {"status": "needs_clarification", "reasons": ["customer_not_found"],
@@ -145,62 +166,75 @@ class KhataBackend:
         if c["status"] == "ambiguous":
             return {"status": "needs_clarification", "reasons": ["customer_ambiguous"],
                     "message": "More than one customer matches. Which one: " + " or ".join(c["candidates"]) + "?"}
-        ik = self._find_item(item)
-        if ik is None:
-            return {"status": "needs_clarification", "reasons": ["item_not_found"],
-                    "message": f"I could not find the item '{item}'. Please repeat it."}
-        try:
-            qty = float(quantity)
-        except (TypeError, ValueError):
-            qty = 0
-        if qty <= 0:
-            return {"status": "needs_clarification", "reasons": ["invalid_quantity"],
-                    "message": "I did not catch a valid quantity. How many bori?"}
-        if _norm(unit) not in BORI_WORDS:
-            return {"status": "needs_clarification", "reasons": ["unsupported_unit"],
-                    "message": "I can only take orders in bori (bags) right now."}
-        if qty > QUANTITY_SANITY_CAP:
-            return {"status": "needs_clarification", "reasons": ["quantity_outlier"],
-                    "message": f"{qty:g} bori is unusually large. Please confirm the quantity."}
+        raw = list(items) if items else [{"item": item, "quantity": quantity, "unit": unit, "rate": rate}]
+        merged = {}
+        for ln in raw:
+            ln = dict(ln or {})
+            ik = self._find_item(ln.get("item"))
+            if ik is None:
+                return {"status": "needs_clarification", "reasons": ["item_not_found"],
+                        "message": f"I could not find the item '{ln.get('item')}'. Please repeat it."}
+            name = self.items[ik]["name"]
+            try:
+                qty = float(ln.get("quantity"))
+            except (TypeError, ValueError):
+                qty = 0
+            if qty <= 0:
+                return {"status": "needs_clarification", "reasons": ["invalid_quantity"],
+                        "message": f"I did not catch a valid quantity for {name}. How many bori?"}
+            if _norm(ln.get("unit") or unit or "bori") not in BORI_WORDS:
+                return {"status": "needs_clarification", "reasons": ["unsupported_unit"],
+                        "message": "I can only take orders in bori (bags) right now."}
+            if qty > QUANTITY_SANITY_CAP:
+                return {"status": "needs_clarification", "reasons": ["quantity_outlier"],
+                        "message": f"{qty:g} bori of {name} is unusually large. Please confirm the quantity."}
+            r = ln.get("rate") or rate
+            use_rate = float(r) if r else self.items[ik]["rate"]
+            merged[(ik, use_rate)] = merged.get((ik, use_rate), 0) + qty
+        lines = [{"item": ik, "qty": q, "rate": r, "amount": round(q * r, 2)} for (ik, r), q in merged.items()]
 
-        it = self.items[ik]
+        need = {}
+        for l in lines:
+            need[l["item"]] = need.get(l["item"], 0) + l["qty"]
+        for ik, q in need.items():
+            if q > self.items[ik]["stock"]:
+                return {"status": "blocked", "reasons": ["insufficient_stock"],
+                        "message": f"Only {self.items[ik]['stock']:g} bori of {self.items[ik]['name']} in stock; you asked for {q:g}."}
+
         cust = self.customers[c["customer_id"]]
-        std = it["rate"]
-        use_rate = float(rate) if rate else std
-        amount = round(qty * use_rate, 2)
+        total = round(sum(l["amount"] for l in lines), 2)
         payment = "udhaar" if _norm(payment) in {"udhaar", "udhar", "credit", "baki", "বাকি", "बाकी", "उधार", "ধার"} else "cash"
-
-        if qty > it["stock"]:
-            return {"status": "blocked", "reasons": ["insufficient_stock"],
-                    "message": f"Only {it['stock']:g} bori of {it['name']} in stock; you asked for {qty:g}."}
-
         reasons = []
-        if abs(use_rate - std) / std > PRICE_TOLERANCE:
+        if any(abs(l["rate"] - self.items[l["item"]]["rate"]) / self.items[l["item"]]["rate"] > PRICE_TOLERANCE for l in lines):
             reasons.append("price_outlier")
-        if payment == "udhaar" and cust["due"] + amount > cust["limit"]:
+        if payment == "udhaar" and cust["due"] + total > cust["limit"]:
             reasons.append("credit_limit_exceeded")
 
+        sig = tuple(sorted((l["item"], l["qty"]) for l in lines))
         if not allow_duplicate:
             now = time.time()
             for inv in self.invoices:
-                if (not inv["void"] and inv["customer_id"] == c["customer_id"] and inv["item"] == ik
-                        and inv["qty"] == qty and now - inv["ts"] < DUPLICATE_WINDOW_S):
+                if (not inv["void"] and inv["customer_id"] == c["customer_id"] and inv["sig"] == sig
+                        and now - inv["ts"] < DUPLICATE_WINDOW_S):
                     return {"status": "needs_clarification", "reasons": ["possible_duplicate"],
                             "message": f"The same order for {cust['name']} was entered a moment ago ({inv['id']}). Enter it again?"}
 
         draft_id = f"D{next(self._drf):03d}"
-        readback = (f"{cust['name']}, {qty:g} bori {it['name']}, rate {use_rate:g}, "
-                    f"total {amount:g} rupees, {payment}.")
+        summary = self._summary(lines)
+        readback = f"{cust['name']}: {summary}. Total {total:g} rupees, {payment}."
         status = "needs_approval" if reasons else "ready_to_confirm"
-        self.drafts[draft_id] = {"id": draft_id, "customer_id": c["customer_id"], "item": ik,
-                                 "qty": qty, "rate": use_rate, "amount": amount, "payment": payment,
-                                 "reasons": reasons, "status": status, "approval": None}
-        out = {"status": status, "draft_id": draft_id, "readback": readback, "amount": amount,
-               "reasons": reasons}
+        self.drafts[draft_id] = {"id": draft_id, "customer_id": c["customer_id"], "lines": lines, "sig": sig,
+                                 "amount": total, "payment": payment, "reasons": reasons,
+                                 "status": status, "approval": None}
+        out = {"status": status, "draft_id": draft_id, "readback": readback, "amount": total,
+               "reasons": reasons, "lines": len(lines)}
         if "credit_limit_exceeded" in reasons:
             out["credit_detail"] = {"limit": cust["limit"], "outstanding": cust["due"],
                                     "headroom": cust["limit"] - cust["due"]}
         return out
+
+    def _summary(self, lines):
+        return ", ".join(f"{l['qty']:g} bori {self.items[l['item']]['name']} at {l['rate']:g}" for l in lines)
 
     # ---------- approval ----------
     def request_approval(self, draft_id):
@@ -230,16 +264,56 @@ class KhataBackend:
         d = self.drafts.get(draft_id)
         return {"status": d["approval"] if d else "error", "draft_id": draft_id}
 
+    # ---------- GST invoice + ERP ----------
+    def _gst_lines(self, lines):
+        out = []
+        for l in lines:
+            it = self.items[l["item"]]
+            taxable = round(l["amount"] / (1 + it["gst"] / 100), 2)
+            tax = round(l["amount"] - taxable, 2)
+            out.append({**l, "hsn": it["hsn"], "gst_rate": it["gst"], "taxable": taxable,
+                        "cgst": round(tax / 2, 2), "sgst": round(tax - round(tax / 2, 2), 2)})
+        return out
+
+    def einvoice_payload(self, inv):
+        """e-invoice style JSON (subset of the NIC e-invoice schema) ready for a GSP/ERP API."""
+        cust = self.customers[inv["customer_id"]]
+        items = []
+        for n, l in enumerate(inv["lines"], 1):
+            items.append({"SlNo": str(n), "PrdDesc": self.items[l["item"]]["name"], "IsServc": "N",
+                          "HsnCd": l["hsn"], "Qty": l["qty"], "Unit": "BAG", "UnitPrice": l["rate"],
+                          "TotAmt": l["amount"], "AssAmt": l["taxable"], "GstRt": l["gst_rate"],
+                          "CgstAmt": l["cgst"], "SgstAmt": l["sgst"], "IgstAmt": 0, "TotItemVal": l["amount"]})
+        return {"Version": "1.1", "TranDtls": {"TaxSch": "GST", "SupTyp": "B2B"},
+                "DocDtls": {"Typ": "INV", "No": inv["id"], "Dt": time.strftime("%d/%m/%Y", time.localtime(inv["ts"]))},
+                "SellerDtls": SELLER,
+                "BuyerDtls": {"Gstin": cust["gstin"], "LglNm": cust["name"], "Pos": "19", "Stcd": "19",
+                              "Loc": "West Bengal"},
+                "ItemList": items,
+                "ValDtls": {"AssVal": round(sum(l["taxable"] for l in inv["lines"]), 2),
+                            "CgstVal": round(sum(l["cgst"] for l in inv["lines"]), 2),
+                            "SgstVal": round(sum(l["sgst"] for l in inv["lines"]), 2),
+                            "TotInvVal": inv["amount"]},
+                "PayDtls": {"Mode": "CREDIT" if inv["payment"] == "udhaar" else "CASH"}}
+
     # ---------- commit ----------
-    def confirm_order(self, draft_id, user_words=""):
+    def confirm_order(self, draft_id, user_words="", replaces_invoice=None):
         """Commit a draft. Needs the trader's explicit yes (user_words), unless the owner approved it."""
         t0 = time.perf_counter()
-        res = self._confirm(draft_id, user_words)
+        res = self._confirm(draft_id, user_words, replaces_invoice)
         self._log("confirm_order", res["status"], res.get("invoice_id", res.get("message", draft_id)),
                   (time.perf_counter() - t0) * 1000)
+        if res["status"] == "committed":
+            t1 = time.perf_counter()
+            inv = self.invoices[-1]
+            ack = self.erp.post_invoice(self.einvoice_payload(inv))
+            inv["erp"] = ack
+            res["erp"] = {"status": ack["status"], "ack_no": ack["ack_no"]}
+            self._log("erp.post_invoice", f"{ack['status']} Created", f"{inv['id']} IRN {ack['irn'][:10]}…",
+                      (time.perf_counter() - t1) * 1000)
         return res
 
-    def _confirm(self, draft_id, user_words=""):
+    def _confirm(self, draft_id, user_words="", replaces_invoice=None):
         d = self.drafts.get(draft_id)
         if not d:
             return {"status": "error", "message": "Draft not found."}
@@ -256,59 +330,142 @@ class KhataBackend:
         if not owner_ok and not is_yes(user_words):
             return {"status": "needs_yes",
                     "message": "I did not hear a clear yes. Read the order back and ask the trader to say yes."}
-        it = self.items[d["item"]]
-        cust = self.customers[d["customer_id"]]
-        if d["qty"] > it["stock"]:
+        need = {}
+        for l in d["lines"]:
+            need[l["item"]] = need.get(l["item"], 0) + l["qty"]
+        old = None
+        if replaces_invoice:
+            old = self._find_live_invoice(replaces_invoice)
+            if old is None:
+                return {"status": "error", "message": f"Invoice {replaces_invoice} to replace was not found or is already cancelled."}
+        freed = {}
+        for l in (old["lines"] if old else []):
+            freed[l["item"]] = freed.get(l["item"], 0) + l["qty"]
+        if any(q > self.items[ik]["stock"] + freed.get(ik, 0) for ik, q in need.items()):
             return {"status": "blocked", "message": "Stock changed; not enough now."}
-        it["stock"] -= d["qty"]
+        if old is not None:
+            self._void(old)          # atomic swap: old invoice is cancelled only now, as the new one commits
+        cust = self.customers[d["customer_id"]]
+        for ik, q in need.items():
+            self.items[ik]["stock"] -= q
         if d["payment"] == "udhaar":
             cust["due"] += d["amount"]
-        inv = {"id": f"INV-{next(self._inv):04d}", "customer_id": d["customer_id"], "item": d["item"],
-               "qty": d["qty"], "rate": d["rate"], "amount": d["amount"], "payment": d["payment"],
-               "ts": time.time(), "void": False}
+        glines = self._gst_lines(d["lines"])
+        inv = {"id": f"INV-{next(self._inv):04d}", "customer_id": d["customer_id"], "lines": glines,
+               "sig": d["sig"], "amount": d["amount"], "taxable": round(sum(l["taxable"] for l in glines), 2),
+               "cgst": round(sum(l["cgst"] for l in glines), 2), "sgst": round(sum(l["sgst"] for l in glines), 2),
+               "payment": d["payment"], "ts": time.time(), "void": False, "erp": None}
         self.invoices.append(inv)
         d["status"] = "committed"
         return {"status": "committed", "invoice_id": inv["id"], "customer": cust["name"],
-                "new_outstanding": cust["due"], "stock_left": it["stock"]}
+                "total": inv["amount"], "gst_total": round(inv["cgst"] + inv["sgst"], 2),
+                "new_outstanding": cust["due"], **({"replaced": old["id"]} if old else {})}
+
+    def _void(self, inv):
+        for l in inv["lines"]:
+            self.items[l["item"]]["stock"] += l["qty"]
+        if inv["payment"] == "udhaar":
+            self.customers[inv["customer_id"]]["due"] -= inv["amount"]
+        inv["void"] = True
+        if inv.get("erp"):
+            c = self.erp.cancel_invoice(inv["erp"]["irn"])
+            self._log("erp.cancel_invoice", f"{c['status']} OK", inv["id"], 0.0)
+
+    def _find_live_invoice(self, invoice_id):
+        digits = "".join(str(unicodedata.digit(ch)) if ch.isdigit() else "" for ch in str(invoice_id))
+        if not digits:
+            return None
+        want = f"INV-{int(digits):04d}"
+        return next((i for i in self.invoices if not i["void"] and i["id"] == want), None)
 
     def undo_last_entry(self, invoice_id=None):
         """Void the last invoice, or a specific one if the trader names it (e.g. 'INV-0001' or '1')."""
         t0 = time.perf_counter()
         live = [i for i in self.invoices if not i["void"]]
-        target = None
+        target, res = None, None
         if invoice_id:
-            digits = "".join(ch for ch in str(invoice_id) if ch.isdigit())
-            # also accept Bengali / Devanagari digits
             digits = "".join(str(unicodedata.digit(ch)) if ch.isdigit() else "" for ch in str(invoice_id))
             if digits:
                 want = f"INV-{int(digits):04d}"
                 target = next((i for i in live if i["id"] == want), None)
                 if target is None:
                     res = {"status": "error", "message": f"{want} not found or already cancelled."}
+            else:
+                res = {"status": "error", "message": "I could not read the invoice number."}
         elif live:
             target = live[-1]
+        else:
+            res = {"status": "error", "message": "Nothing to undo."}
         if target is not None:
-            self.items[target["item"]]["stock"] += target["qty"]
-            if target["payment"] == "udhaar":
-                self.customers[target["customer_id"]]["due"] -= target["amount"]
-            target["void"] = True
+            self._void(target)
             res = {"status": "undone", "invoice_id": target["id"],
                    "customer": self.customers[target["customer_id"]]["name"], "amount": target["amount"]}
-        elif not invoice_id:
-            res = {"status": "error", "message": "Nothing to undo."}
         self._log("undo_last_entry", res["status"], res.get("invoice_id", res.get("message", "")),
                   (time.perf_counter() - t0) * 1000)
+        return res
+
+    def _inv_row(self, i):
+        return {"invoice_id": i["id"], "customer": self.customers[i["customer_id"]]["name"],
+                "items": ", ".join(f"{l['qty']:g} bori {self.items[l['item']]['name']}" for l in i["lines"]),
+                "total": i["amount"], "gst": round(i["cgst"] + i["sgst"], 2), "payment": i["payment"],
+                "cancelled": i["void"]}
+
+    def list_invoices(self, customer=None):
+        """Invoices booked this session, optionally for one customer."""
+        t0 = time.perf_counter()
+        cid = None
+        if customer:
+            c = self.find_customer(customer)
+            if c["status"] != "found":
+                res = {"status": c["status"], "message": c.get("message", "Ask which customer.")}
+                self._log("list_invoices", res["status"], str(customer), (time.perf_counter() - t0) * 1000)
+                return res
+            cid = c["customer_id"]
+        rows = [self._inv_row(i) for i in self.invoices if cid is None or i["customer_id"] == cid]
+        live = [r for r in rows if not r["cancelled"]]
+        res = {"status": "ok", "count": len(rows), "invoices": rows, "total_value": sum(r["total"] for r in live)}
+        self._log("list_invoices", "ok", f"{len(rows)} invoices", (time.perf_counter() - t0) * 1000)
+        return res
+
+    def customer_status(self, name):
+        """Credit limit, outstanding, headroom and this session's orders for one customer."""
+        t0 = time.perf_counter()
+        c = self.find_customer(name)
+        if c["status"] != "found":
+            res = {"status": c["status"], "message": c.get("message", "Ask which customer.")}
+        else:
+            k = c["customer_id"]
+            cu = self.customers[k]
+            rows = [self._inv_row(i) for i in self.invoices if i["customer_id"] == k and not i["void"]]
+            res = {"status": "ok", "customer": cu["name"], "credit_limit": cu["limit"], "outstanding": cu["due"],
+                   "headroom": cu["limit"] - cu["due"], "orders": rows}
+        self._log("customer_status", res["status"], res.get("customer", str(name)), (time.perf_counter() - t0) * 1000)
+        return res
+
+    def gst_summary(self):
+        """GST totals (taxable value, CGST, SGST) for live invoices, plus per-invoice GST."""
+        t0 = time.perf_counter()
+        live = [i for i in self.invoices if not i["void"]]
+        res = {"status": "ok", "invoices": len(live),
+               "taxable_value": round(sum(i["taxable"] for i in live), 2),
+               "cgst": round(sum(i["cgst"] for i in live), 2), "sgst": round(sum(i["sgst"] for i in live), 2),
+               "total_with_gst": round(sum(i["amount"] for i in live), 2),
+               "per_invoice": [{"invoice_id": i["id"], "customer": self.customers[i["customer_id"]]["name"],
+                                "total": i["amount"], "gst": round(i["cgst"] + i["sgst"], 2)} for i in live]}
+        self._log("gst_summary", "ok", f"{len(live)} invoices", (time.perf_counter() - t0) * 1000)
         return res
 
     def get_summary(self):
         live = [i for i in self.invoices if not i["void"]]
         return {"invoices": len(live), "total_value": sum(i["amount"] for i in live),
                 "pending_approvals": [d["id"] for d in self.drafts.values() if d["approval"] == "pending"],
+                "orders_needing_owner_approval": sum(1 for d in self.drafts.values() if d["approval"] is not None),
                 "stock": {v["name"]: v["stock"] for v in self.items.values()}}
 
-    # ---------- tool registry for Gemini (next step) ----------
     def tools(self):
         return {"find_customer": self.find_customer, "prepare_order": self.prepare_order,
                 "request_approval": self.request_approval, "check_approval": self.check_approval,
                 "confirm_order": self.confirm_order, "undo_last_entry": self.undo_last_entry,
+                "list_invoices": self.list_invoices, "customer_status": self.customer_status,
+                "gst_summary": self.gst_summary,
                 "get_summary": self.get_summary}

@@ -10,7 +10,7 @@ def test_happy_path_credit_ok():
     r = b.prepare_order("Sharma ji", "chawal", 10, "bori", payment="udhaar")
     assert r["status"] == "ready_to_confirm" and r["amount"] == 19500
     c = b.confirm_order(r["draft_id"], "haan")
-    assert c["status"] == "committed" and c["stock_left"] == 170
+    assert c["status"] == "committed" and b.items["rice"]["stock"] == 170
     assert b.customers["C002"]["due"] == 39500
 
 
@@ -112,6 +112,68 @@ def test_undo_specific_invoice():
     assert b.items["rice"]["stock"] == 178            # only INV-0001 (1 bori) restored
     assert b.undo_last_entry("INV-0001")["status"] == "error"
     assert b.undo_last_entry("\u09e6\u09e6\u09e6\u09e8")["invoice_id"] == "INV-0002"   # Bengali digits
+
+
+def test_multi_item_order_and_gst_einvoice():
+    b = fresh()
+    items = [{"item": "rice", "quantity": 10}, {"item": "atta", "quantity": 5}]
+    r = b.prepare_order("Sharma", items=items, payment="cash")
+    assert r["status"] == "ready_to_confirm" and r["amount"] == 19500 + 8250 and r["lines"] == 2
+    c = b.confirm_order(r["draft_id"], "haan")
+    assert c["status"] == "committed" and c["erp"]["status"] == 201
+    assert b.items["rice"]["stock"] == 170 and b.items["atta"]["stock"] == 85
+    inv = b.invoices[-1]
+    p = b.einvoice_payload(inv)
+    v = p["ValDtls"]
+    assert v["TotInvVal"] == 27750 and abs(v["AssVal"] + v["CgstVal"] + v["SgstVal"] - 27750) < 0.05
+    assert len(p["ItemList"]) == 2 and p["ItemList"][0]["HsnCd"] == "1006"
+    assert any(t["tool"] == "erp.post_invoice" for t in b.trail)
+
+
+def test_multi_item_credit_breach_and_undo_restores_all_lines():
+    b = fresh()
+    r = b.prepare_order("Rahim", items=[{"item": "rice", "quantity": 5}, {"item": "sugar", "quantity": 5}])
+    assert r["status"] == "needs_approval" and "credit_limit_exceeded" in r["reasons"]
+    b.request_approval(r["draft_id"]); b.owner_decision(r["draft_id"], True)
+    assert b.confirm_order(r["draft_id"])["status"] == "committed"
+    assert b.items["rice"]["stock"] == 175 and b.items["sugar"]["stock"] == 55
+    assert b.undo_last_entry()["status"] == "undone"
+    assert b.items["rice"]["stock"] == 180 and b.items["sugar"]["stock"] == 60
+    assert b.customers["C001"]["due"] == 35000
+
+
+def test_stock_checked_across_lines():
+    b = fresh()
+    r = b.prepare_order("Sharma", items=[{"item": "rice", "quantity": 100}, {"item": "chawal", "quantity": 90}], payment="cash")
+    assert r["status"] == "blocked"
+
+
+def test_atomic_amend_replaces_invoice():
+    b = fresh()
+    r1 = b.prepare_order("Sharma", "sugar", 10)
+    b.confirm_order(r1["draft_id"], "haan")                         # INV-0001, 10 bori
+    r2 = b.prepare_order("Sharma", "sugar", 8)                      # old still live until new is confirmed
+    assert not b.invoices[0]["void"]
+    c = b.confirm_order(r2["draft_id"], "haan", replaces_invoice="INV-0001")
+    assert c["status"] == "committed" and c["replaced"] == "INV-0001"
+    assert b.invoices[0]["void"] and b.items["sugar"]["stock"] == 52
+    assert b.customers["C002"]["due"] == 20000 + 17200
+    r3 = b.prepare_order("Sharma", "sugar", 1)
+    assert b.confirm_order(r3["draft_id"], "haan", replaces_invoice="INV-0099")["status"] == "error"
+
+
+def test_read_tools_answer_questions():
+    b = fresh()
+    r = b.prepare_order("Das", items=[{"item": "rice", "quantity": 2}, {"item": "atta", "quantity": 1}], payment="cash")
+    b.confirm_order(r["draft_id"], "yes")
+    li = b.list_invoices()
+    assert li["count"] == 1 and li["total_value"] == 5550
+    assert b.list_invoices("Das")["count"] == 1 and b.list_invoices("Sharma")["count"] == 0
+    cs = b.customer_status("Rahim")
+    assert cs["headroom"] == 15000 and cs["orders"] == []
+    g = b.gst_summary()
+    assert g["total_with_gst"] == 5550 and abs(g["taxable_value"] + g["cgst"] + g["sgst"] - 5550) < 0.05
+    assert "orders_needing_owner_approval" in b.get_summary()
 
 
 def test_garbage_or_echo_cannot_commit():

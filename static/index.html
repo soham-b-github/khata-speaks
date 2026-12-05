@@ -41,12 +41,17 @@ input[type=text]{flex:1;min-width:140px;font:inherit;padding:9px 10px;border-rad
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left}
 th{color:var(--mut);font-weight:600}.void{text-decoration:line-through;color:var(--mut)}
 .num{text-align:right}.empty{color:var(--mut);font-size:13px}
+select.ghost{font:inherit;border:0;border-radius:8px;padding:9px 10px;background:var(--chip);color:var(--ink)}
+dialog{max-width:720px;width:92%;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);padding:16px}
+dialog pre{max-height:60vh;overflow:auto;background:var(--bg);padding:10px;border-radius:8px;font-size:12px}
+.sc{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}.sc div{background:var(--chip);border-radius:8px;padding:8px 10px}
+.sc b{display:block;font-size:20px}.sc span{font-size:12px;color:var(--mut)}
 </style>
 </head>
 <body>
 <header>
   <div><h1>🎙️ Khata Speaks</h1><small>Voice-driven workflow for wholesalers · বাংলা · हिन्दी · English</small></div>
-  <div id="status">Not connected</div>
+  <div id="status">Not connected</div><div id="timer" style="font-size:13px;opacity:.85"></div>
 </header>
 <main>
   <div class="metrics">
@@ -55,6 +60,8 @@ th{color:var(--mut);font-weight:600}.void{text-decoration:line-through;color:var
     <div class="m"><b id="mInv">0</b><span>Invoices committed</span></div>
     <div class="m"><b id="mVal">₹0</b><span>Value booked</span></div>
     <div class="m"><b id="mAct">0</b><span>Agent actions</span></div>
+    <div class="m"><b id="mCost">₹0</b><span>Est. AI cost this session</span></div>
+    <div class="m"><b id="mCostInv">–</b><span>Est. AI cost per invoice</span></div>
   </div>
   <div class="grid">
     <div>
@@ -65,6 +72,8 @@ th{color:var(--mut);font-weight:600}.void{text-decoration:line-through;color:var
           <button id="go">🎤 Start talking</button>
           <input id="txt" type="text" placeholder="…or type a message" maxlength="400">
           <button class="ghost" id="send">Send</button>
+          <label style="font-size:13px;display:flex;align-items:center;gap:4px" title="Sends audio only while you speak, to cut cost"><input type="checkbox" id="eco">Eco audio</label>
+          <select id="noise" class="ghost" title="Mixes synthetic noise into the mic stream after the browser's own noise suppression: a worst-case test"><option value="0">Noise: off</option><option value="400">Noise: market</option><option value="900">Noise: loud mandi</option></select>
         </div>
         <div class="hint">Use headphones for best results. Typed messages work too (dashed bubble).</div>
       </div>
@@ -74,6 +83,7 @@ th{color:var(--mut);font-weight:600}.void{text-decoration:line-through;color:var
           <button data-t="Sharma ji ko 10 bori chawal, udhaar mein likh do.">हिन्दी · Sharma, 10 bori rice on credit</button>
           <button data-t="রহিম ভাইকে ২৫ বস্তা চাল বাকিতে লিখে রাখো।">বাংলা · Rahim, 25 bags, credit (breach)</button>
           <button data-t="Sell 5 bori sugar to Das Stores for cash.">English · Das, 5 bori sugar, cash</button>
+          <button data-t="Sharma ji ko 10 bori chawal aur 5 bori atta, cash mein.">Multi-item · rice + atta, cash</button>
           <button data-t="নাহ নাহ, ৭ বস্তা।">Correction · “no no, 7 bags”</button>
           <button data-t="हाँ, ठीक है।">Say yes · हाँ ठीक है</button>
           <button data-t="Cancel last entry.">Undo last entry</button>
@@ -83,16 +93,26 @@ th{color:var(--mut);font-weight:600}.void{text-decoration:line-through;color:var
     <div>
       <div class="card"><h2>Agent action trail</h2><div id="trail"><div class="empty">Tool calls will appear here with timings.</div></div></div>
       <div class="card"><h2>Owner approval</h2><div id="appr"><div class="empty">No orders waiting for the owner.</div></div></div>
+      <div class="card"><h2>Session scorecard</h2><div class="sc">
+        <div><b id="sU">0</b><span>Orders understood</span></div>
+        <div><b id="sR">0</b><span>Re-asked (noise / unclear)</span></div>
+        <div><b id="sO">0</b><span>Sent to owner</span></div>
+        <div><b id="sC">0</b><span>Invoices committed</span></div>
+        <div><b id="sG">0</b><span>Unsafe commits blocked</span></div>
+        <div><b id="sE">0</b><span>ERP / GST posts</span></div></div></div>
       <div class="card"><h2>Ledger &amp; stock (mock system)</h2><div id="ledger"></div>
-        <div class="row"><button class="ghost" id="reset">Reset demo data</button></div></div>
+        <div class="row"><button class="ghost" id="reset">Reset demo data</button><button class="ghost" id="einv">GST e-invoice JSON</button></div></div>
     </div>
   </div>
 </main>
+<dialog id="dlg"><b>Latest GST e-invoice payload</b> <small>(e-invoice style, posted to the mock ERP adapter)</small><pre id="pre"></pre><button class="ghost" onclick="document.getElementById('dlg').close()">Close</button></dialog>
 <script>
 const $=id=>document.getElementById(id);
-let ws=null,micCtx=null,playCtx=null,stream=null,node=null,ready=false,nextT=0,srcs=new Set(),lat=[],acts=0;
+let costInr=0,endAt=0,lastEinv=null,sc={u:0,r:0,o:0,c:0,g:0,e:0},ws=null,micCtx=null,playCtx=null,stream=null,node=null,ready=false,nextT=0,srcs=new Set(),lat=[],acts=0;
 const inr=n=>'₹'+Number(n).toLocaleString('en-IN');
 function status(t){$('status').textContent=t}
+function showCost(){$('mCost').textContent='₹'+costInr.toFixed(2);$('mCostInv').textContent=sc.c?'₹'+(costInr/sc.c).toFixed(2):'–'}
+setInterval(()=>{const el=$('timer');if(!endAt||!ready){el.textContent='';return}const s=Math.max(0,Math.round((endAt-Date.now())/1000));el.textContent='⏱ '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+' left'},500);
 function bubble(role,text,typed){
   const c=$('chat'),last=c.lastElementChild;
   if(last&&last.dataset.r===role&&!typed&&!last.classList.contains('typed')){last.textContent+=text}
@@ -109,10 +129,16 @@ function playPcm(buf){
   nextT=Math.max(nextT,playCtx.currentTime+0.03);s.start(nextT);nextT+=ab.duration;
   srcs.add(s);s.onended=()=>srcs.delete(s);status('Agent speaking…');
 }
+function bump(){showCost();$('sU').textContent=sc.u;$('sR').textContent=sc.r;$('sO').textContent=sc.o;$('sC').textContent=sc.c;$('sG').textContent=sc.g;$('sE').textContent=sc.e}
 function addTool(t){
+  if(t.tool==='prepare_order'){if(['ready_to_confirm','needs_approval'].includes(t.status))sc.u++;else sc.r++}
+  else if(t.tool==='request_approval'&&t.status==='pending_owner')sc.o++;
+  else if(t.tool==='confirm_order'){if(t.status==='committed')sc.c++;else if(t.status==='needs_yes')sc.g++}
+  else if(t.tool==='erp.post_invoice')sc.e++;
+  bump();
   acts++;$('mAct').textContent=acts;
   const el=document.createElement('div');
-  const ok=['found','ready_to_confirm','committed','approved','undone','pending_owner'].includes(t.status);
+  const ok=['found','ready_to_confirm','committed','approved','undone','pending_owner'].includes(t.status)||String(t.status).startsWith('20');
   el.className='t '+(ok?'':(['needs_approval','awaiting_approval','needs_yes'].includes(t.status)?'warn':'bad'));
   el.innerHTML=`<code>${t.tool}</code><span>${t.status}</span><span style="color:var(--mut)">${(t.detail||'').toString().slice(0,60)}</span><span class="ms">${t.ms} ms</span>`;
   const tr=$('trail');if(tr.querySelector('.empty'))tr.innerHTML='';
@@ -123,20 +149,22 @@ function renderState(s){
   $('mInv').textContent=live.length;$('mVal').textContent=inr(live.reduce((a,i)=>a+i.amount,0));
   const ap=$('appr');
   if(!s.pending.length)ap.innerHTML='<div class="empty">No orders waiting for the owner.</div>';
-  else ap.innerHTML=s.pending.map(p=>`<div class="ap"><b>${p.customer}</b>: ${p.qty} bori ${p.item} = ${inr(p.amount)}<br>
+  else ap.innerHTML=s.pending.map(p=>`<div class="ap"><b>${p.customer}</b>: ${p.summary} = ${inr(p.amount)}<br>
     <span style="color:var(--mut)">${p.reasons.join(', ').replaceAll('_',' ')} · limit ${inr(p.limit)}, outstanding ${inr(p.due)}</span><br>
     <div style="margin-top:8px"><button class="yes" data-d="${p.id}" data-a="1">Approve</button><button class="no" data-d="${p.id}" data-a="0">Reject</button></div></div>`).join('');
   $('ledger').innerHTML=`<table><tr><th>Customer</th><th class="num">Limit</th><th class="num">Outstanding</th></tr>`+
    s.customers.map(c=>`<tr><td>${c.name}</td><td class="num">${inr(c.limit)}</td><td class="num">${inr(c.due)}</td></tr>`).join('')+`</table>
    <table style="margin-top:8px"><tr><th>Item</th><th class="num">Rate / bori</th><th class="num">Stock (bori)</th></tr>`+
    s.stock.map(i=>`<tr><td>${i.name}</td><td class="num">${inr(i.rate)}</td><td class="num">${i.stock}</td></tr>`).join('')+`</table>`+
-   (s.invoices.length?`<table style="margin-top:8px"><tr><th>Invoice</th><th>Customer</th><th class="num">Amount</th></tr>`+
-   s.invoices.map(i=>`<tr class="${i.void?'void':''}"><td>${i.id}</td><td>${i.customer} · ${i.qty} ${i.item}</td><td class="num">${inr(i.amount)}</td></tr>`).join('')+`</table>`:'');
+   (s.invoices.length?`<table style="margin-top:8px"><tr><th>Invoice</th><th>Customer · items</th><th class="num">Total (GST)</th></tr>`+
+   s.invoices.map(i=>`<tr class="${i.void?'void':''}"><td>${i.id}</td><td>${i.customer} · ${i.summary}</td><td class="num">${inr(i.amount)} <span style="color:var(--mut)">(${inr(i.gst)})</span></td></tr>`).join('')+`</table>`:'');
+  lastEinv=s.einvoice||null;
 }
 function onMsg(e){
   if(e.data instanceof ArrayBuffer){playPcm(e.data);return}
   const m=JSON.parse(e.data);
-  if(m.type==='ready'){ready=true;status('Listening…')}
+  if(m.type==='ready'){ready=true;endAt=Date.now()+(m.limit||180)*1000;status('Listening…')}
+  else if(m.type==='cost'){costInr=m.inr;showCost()}
   else if(m.type==='user')bubble('u',m.text,!!m.typed)
   else if(m.type==='agent')bubble('a',m.text)
   else if(m.type==='interrupted'){stopPlayback();status('Listening… (interrupted)')}
@@ -144,13 +172,41 @@ function onMsg(e){
   else if(m.type==='latency'){lat.push(m.seconds);$('mLast').textContent=m.seconds.toFixed(2)+' s';$('mMed').textContent=median(lat).toFixed(2)+' s'}
   else if(m.type==='tool')addTool(m)
   else if(m.type==='state')renderState(m)
-  else if(m.type==='reset'){$('trail').innerHTML='<div class="empty">Tool calls will appear here with timings.</div>';acts=0;$('mAct').textContent=0}
+  else if(m.type==='reset'){$('trail').innerHTML='<div class="empty">Tool calls will appear here with timings.</div>';costInr=0;acts=0;$('mAct').textContent=0;sc={u:0,r:0,o:0,c:0,g:0,e:0};bump()}
   else if(m.type==='error'||m.type==='info'){status(m.message);if(m.type==='error')stop(true)}
 }
 const worklet=`class Cap extends AudioWorkletProcessor{constructor(){super();this.r=sampleRate/16000;this.a=0;this.s=0;this.o=[]}
 process(i){const c=i[0][0];if(!c)return true;for(let k=0;k<c.length;k++){this.a++;this.s+=c[k];if(this.a>=this.r){this.o.push(this.s/this.a);this.s=0;this.a-=this.r}}
 if(this.o.length>=512){const x=new Int16Array(this.o.length);for(let k=0;k<x.length;k++){const v=Math.max(-1,Math.min(1,this.o[k]));x[k]=v<0?v*32768:v*32767}this.port.postMessage(x.buffer,[x.buffer]);this.o=[]}return true}}
 registerProcessor('cap',Cap)`;
+let sendingVoice=false,voiceUntil=0,preroll=[];
+function rms16(x){let s=0;for(let i=0;i<x.length;i++)s+=x[i]*x[i];return Math.sqrt(s/x.length)}
+function onMic(raw){
+  if(!(ready&&ws&&ws.readyState===1))return;
+  const buf=addNoise(raw);
+  if(!$('eco').checked){ws.send(buf);return}
+  const now=performance.now();
+  if(rms16(new Int16Array(buf))>120)voiceUntil=now+900;       // speech + 0.9 s hang-over
+  if(now<voiceUntil){
+    if(!sendingVoice){preroll.forEach(p=>ws.send(p));preroll=[];sendingVoice=true}
+    ws.send(buf);
+  }else{
+    if(sendingVoice){sendingVoice=false;ws.send(JSON.stringify({type:'audio_end'}))}
+    preroll.push(buf);if(preroll.length>10)preroll.shift();
+  }
+}
+let lp=0,burst=0;
+function addNoise(buf){
+  const R=Number($('noise').value);if(!R)return buf;
+  const x=new Int16Array(buf),amp=R/0.092;           // low-passed white noise, rms ~ R
+  for(let i=0;i<x.length;i++){
+    lp=0.95*lp+0.05*(Math.random()*2-1);
+    if(burst<=0&&Math.random()<0.00008)burst=900;      // clatter / horn bursts
+    let n=lp*amp;if(burst>0){n+=(Math.random()*2-1)*R*3*(burst/900);burst--}
+    x[i]=Math.max(-32768,Math.min(32767,x[i]+n));
+  }
+  return x.buffer;
+}
 async function start(){
   try{
     playCtx=new (window.AudioContext||window.webkitAudioContext)({sampleRate:24000});
@@ -159,7 +215,7 @@ async function start(){
   micCtx=new (window.AudioContext||window.webkitAudioContext)();
   await micCtx.audioWorklet.addModule(URL.createObjectURL(new Blob([worklet],{type:'application/javascript'})));
   node=new AudioWorkletNode(micCtx,'cap');
-  node.port.onmessage=ev=>{if(ready&&ws&&ws.readyState===1)ws.send(ev.data)};
+  node.port.onmessage=ev=>onMic(ev.data);
   const src=micCtx.createMediaStreamSource(stream),mute=micCtx.createGain();mute.gain.value=0;
   src.connect(node);node.connect(mute);mute.connect(micCtx.destination);
   connectWs(true);
@@ -189,6 +245,7 @@ $('send').onclick=()=>{sendText($('txt').value);$('txt').value=''};
 $('txt').onkeydown=e=>{if(e.key==='Enter'){sendText($('txt').value);$('txt').value=''}};
 document.querySelectorAll('.chips button').forEach(b=>b.onclick=()=>sendText(b.dataset.t));
 $('appr').onclick=e=>{const b=e.target.closest('button[data-d]');if(!b||!ws)return;ws.send(JSON.stringify({type:'owner',draft_id:b.dataset.d,approve:b.dataset.a==='1'}))};
+$('einv').onclick=()=>{$('pre').textContent=lastEinv?JSON.stringify(lastEinv,null,2):'No invoice committed yet.';$('dlg').showModal()};
 $('reset').onclick=()=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'reset'}))};
 renderState({invoices:[],pending:[],customers:[{name:'Rahim Traders',limit:50000,due:35000},{name:'Sharma Kirana',limit:100000,due:20000},{name:'Das Stores',limit:60000,due:5000},{name:'Rahman Stores',limit:40000,due:10000}],stock:[{name:'Rice',rate:1950,stock:180},{name:'Atta',rate:1650,stock:90},{name:'Sugar',rate:2150,stock:60}]});
 </script>
