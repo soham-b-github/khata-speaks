@@ -7,6 +7,7 @@ import difflib
 import functools
 import itertools
 import time
+import unicodedata
 
 HONORIFICS = {
     "bhai", "bhaiya", "ji", "babu", "sahab", "sahib", "da", "ko", "ke", "ka",
@@ -270,19 +271,33 @@ class KhataBackend:
         return {"status": "committed", "invoice_id": inv["id"], "customer": cust["name"],
                 "new_outstanding": cust["due"], "stock_left": it["stock"]}
 
-    def undo_last_entry(self):
+    def undo_last_entry(self, invoice_id=None):
+        """Void the last invoice, or a specific one if the trader names it (e.g. 'INV-0001' or '1')."""
         t0 = time.perf_counter()
         live = [i for i in self.invoices if not i["void"]]
-        if not live:
+        target = None
+        if invoice_id:
+            digits = "".join(ch for ch in str(invoice_id) if ch.isdigit())
+            # also accept Bengali / Devanagari digits
+            digits = "".join(str(unicodedata.digit(ch)) if ch.isdigit() else "" for ch in str(invoice_id))
+            if digits:
+                want = f"INV-{int(digits):04d}"
+                target = next((i for i in live if i["id"] == want), None)
+                if target is None:
+                    res = {"status": "error", "message": f"{want} not found or already cancelled."}
+        elif live:
+            target = live[-1]
+        if target is not None:
+            self.items[target["item"]]["stock"] += target["qty"]
+            if target["payment"] == "udhaar":
+                self.customers[target["customer_id"]]["due"] -= target["amount"]
+            target["void"] = True
+            res = {"status": "undone", "invoice_id": target["id"],
+                   "customer": self.customers[target["customer_id"]]["name"], "amount": target["amount"]}
+        elif not invoice_id:
             res = {"status": "error", "message": "Nothing to undo."}
-        else:
-            inv = live[-1]
-            self.items[inv["item"]]["stock"] += inv["qty"]
-            if inv["payment"] == "udhaar":
-                self.customers[inv["customer_id"]]["due"] -= inv["amount"]
-            inv["void"] = True
-            res = {"status": "undone", "invoice_id": inv["id"]}
-        self._log("undo_last_entry", res["status"], res.get("invoice_id", ""), (time.perf_counter() - t0) * 1000)
+        self._log("undo_last_entry", res["status"], res.get("invoice_id", res.get("message", "")),
+                  (time.perf_counter() - t0) * 1000)
         return res
 
     def get_summary(self):

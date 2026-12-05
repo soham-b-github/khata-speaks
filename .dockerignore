@@ -1,0 +1,7 @@
+.env
+usage_log.jsonl
+reply.wav
+__pycache__/
+venv/
+.venv/
+.git/

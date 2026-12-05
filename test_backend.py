@@ -101,6 +101,19 @@ def test_undo_restores_stock_and_ledger():
     assert b.undo_last_entry()["status"] == "error"
 
 
+def test_undo_specific_invoice():
+    b = fresh()
+    r1 = b.prepare_order("Das", "rice", 1, payment="cash")
+    b.confirm_order(r1["draft_id"], "yes")
+    r2 = b.prepare_order("Das", "rice", 2, payment="cash")
+    b.confirm_order(r2["draft_id"], "yes")
+    out = b.undo_last_entry("0001")
+    assert out["status"] == "undone" and out["invoice_id"] == "INV-0001"
+    assert b.items["rice"]["stock"] == 178            # only INV-0001 (1 bori) restored
+    assert b.undo_last_entry("INV-0001")["status"] == "error"
+    assert b.undo_last_entry("\u09e6\u09e6\u09e6\u09e8")["invoice_id"] == "INV-0002"   # Bengali digits
+
+
 def test_garbage_or_echo_cannot_commit():
     b = fresh()
     r = b.prepare_order("Sharma", "rice", 10)

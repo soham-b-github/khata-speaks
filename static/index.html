@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Khata Speaks – voice workflow for wholesalers</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎙️</text></svg>">
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#1f2430;--mut:#5f6368;--line:#e1e5ee;--blue:#1a73e8;--red:#d93025;--grn:#188038;--amb:#b06000;--chip:#eef2fb}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1218;--card:#181c25;--ink:#e8eaf0;--mut:#9aa3b2;--line:#2a3040;--blue:#7ab0ff;--red:#ff8a80;--grn:#6fd48a;--amb:#ffc266;--chip:#222836}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Sans Bengali","Noto Sans Devanagari",sans-serif}
+header{background:linear-gradient(90deg,#00285f,#0c101c 55%,#3c1216);color:#fff;padding:14px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header h1{font-size:20px;margin:0}header small{opacity:.8}
+#status{margin-left:auto;padding:4px 12px;border-radius:99px;background:rgba(255,255,255,.15);font-size:13px}
+main{max-width:1200px;margin:0 auto;padding:16px}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.m{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.m b{display:block;font-size:22px}.m span{color:var(--mut);font-size:12px}
+.grid{display:grid;grid-template-columns:1.1fr 1fr;gap:14px}
+@media(max-width:860px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+.card h2{font-size:14px;margin:0 0 10px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
+#chat{height:300px;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:2px}
+.b{max-width:85%;padding:8px 12px;border-radius:12px;white-space:pre-wrap}
+.b.u{align-self:flex-end;background:#d2e3fc;color:#0b2a55}.b.a{align-self:flex-start;background:#e6f4ea;color:#0d3b1a}
+.b.u.typed{border:1px dashed #1a73e8}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+button{font:inherit;border:0;border-radius:8px;padding:9px 14px;cursor:pointer}
+#go{background:var(--blue);color:#fff;font-weight:600}#go.on{background:var(--red)}
+.ghost{background:var(--chip);color:var(--ink)}
+input[type=text]{flex:1;min-width:140px;font:inherit;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.chips button{background:var(--chip);color:var(--ink);font-size:13px;padding:6px 10px;text-align:left}
+.hint{color:var(--mut);font-size:12px;margin-top:8px}
+.t{display:flex;gap:8px;align-items:center;padding:7px 9px;border-left:4px solid var(--grn);background:var(--chip);border-radius:6px;margin-bottom:6px;font-size:13px}
+.t.bad{border-color:var(--red)}.t.warn{border-color:var(--amb)}
+.t code{font-weight:600}.t .ms{margin-left:auto;color:var(--mut);white-space:nowrap}
+#trail{max-height:230px;overflow:auto}
+.ap{border:2px solid var(--amb);border-radius:10px;padding:10px;margin-bottom:8px}
+.ap button{margin-right:8px}.yes{background:var(--grn);color:#fff}.no{background:var(--red);color:#fff}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--mut);font-weight:600}.void{text-decoration:line-through;color:var(--mut)}
+.num{text-align:right}.empty{color:var(--mut);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>🎙️ Khata Speaks</h1><small>Voice-driven workflow for wholesalers · বাংলা · हिन्दी · English</small></div>
+  <div id="status">Not connected</div>
+</header>
+<main>
+  <div class="metrics">
+    <div class="m"><b id="mLast">–</b><span>Last response latency</span></div>
+    <div class="m"><b id="mMed">–</b><span>Median latency</span></div>
+    <div class="m"><b id="mInv">0</b><span>Invoices committed</span></div>
+    <div class="m"><b id="mVal">₹0</b><span>Value booked</span></div>
+    <div class="m"><b id="mAct">0</b><span>Agent actions</span></div>
+  </div>
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>Conversation</h2>
+        <div id="chat"></div>
+        <div class="row">
+          <button id="go">🎤 Start talking</button>
+          <input id="txt" type="text" placeholder="…or type a message" maxlength="400">
+          <button class="ghost" id="send">Send</button>
+        </div>
+        <div class="hint">Use headphones for best results. Typed messages work too (dashed bubble).</div>
+      </div>
+      <div class="card chips">
+        <h2>Try saying (tap to send as text)</h2>
+        <div class="row" style="margin-top:0">
+          <button data-t="Sharma ji ko 10 bori chawal, udhaar mein likh do.">हिन्दी · Sharma, 10 bori rice on credit</button>
+          <button data-t="রহিম ভাইকে ২৫ বস্তা চাল বাকিতে লিখে রাখো।">বাংলা · Rahim, 25 bags, credit (breach)</button>
+          <button data-t="Sell 5 bori sugar to Das Stores for cash.">English · Das, 5 bori sugar, cash</button>
+          <button data-t="নাহ নাহ, ৭ বস্তা।">Correction · “no no, 7 bags”</button>
+          <button data-t="हाँ, ठीक है।">Say yes · हाँ ठीक है</button>
+          <button data-t="Cancel last entry.">Undo last entry</button>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="card"><h2>Agent action trail</h2><div id="trail"><div class="empty">Tool calls will appear here with timings.</div></div></div>
+      <div class="card"><h2>Owner approval</h2><div id="appr"><div class="empty">No orders waiting for the owner.</div></div></div>
+      <div class="card"><h2>Ledger &amp; stock (mock system)</h2><div id="ledger"></div>
+        <div class="row"><button class="ghost" id="reset">Reset demo data</button></div></div>
+    </div>
+  </div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let ws=null,micCtx=null,playCtx=null,stream=null,node=null,ready=false,nextT=0,srcs=new Set(),lat=[],acts=0;
+const inr=n=>'₹'+Number(n).toLocaleString('en-IN');
+function status(t){$('status').textContent=t}
+function bubble(role,text,typed){
+  const c=$('chat'),last=c.lastElementChild;
+  if(last&&last.dataset.r===role&&!typed&&!last.classList.contains('typed')){last.textContent+=text}
+  else{const d=document.createElement('div');d.className='b '+(role==='u'?'u':'a')+(typed?' typed':'');d.dataset.r=role;d.textContent=text;c.appendChild(d)}
+  c.scrollTop=c.scrollHeight;
+}
+function median(a){if(!a.length)return null;const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2}
+function stopPlayback(){srcs.forEach(s=>{try{s.stop()}catch(e){}});srcs.clear();nextT=0}
+function playPcm(buf){
+  const i16=new Int16Array(buf),f=new Float32Array(i16.length);
+  for(let i=0;i<i16.length;i++)f[i]=i16[i]/32768;
+  const ab=playCtx.createBuffer(1,f.length,24000);ab.copyToChannel(f,0);
+  const s=playCtx.createBufferSource();s.buffer=ab;s.connect(playCtx.destination);
+  nextT=Math.max(nextT,playCtx.currentTime+0.03);s.start(nextT);nextT+=ab.duration;
+  srcs.add(s);s.onended=()=>srcs.delete(s);status('Agent speaking…');
+}
+function addTool(t){
+  acts++;$('mAct').textContent=acts;
+  const el=document.createElement('div');
+  const ok=['found','ready_to_confirm','committed','approved','undone','pending_owner'].includes(t.status);
+  el.className='t '+(ok?'':(['needs_approval','awaiting_approval','needs_yes'].includes(t.status)?'warn':'bad'));
+  el.innerHTML=`<code>${t.tool}</code><span>${t.status}</span><span style="color:var(--mut)">${(t.detail||'').toString().slice(0,60)}</span><span class="ms">${t.ms} ms</span>`;
+  const tr=$('trail');if(tr.querySelector('.empty'))tr.innerHTML='';
+  tr.prepend(el);
+}
+function renderState(s){
+  const live=s.invoices.filter(i=>!i.void);
+  $('mInv').textContent=live.length;$('mVal').textContent=inr(live.reduce((a,i)=>a+i.amount,0));
+  const ap=$('appr');
+  if(!s.pending.length)ap.innerHTML='<div class="empty">No orders waiting for the owner.</div>';
+  else ap.innerHTML=s.pending.map(p=>`<div class="ap"><b>${p.customer}</b>: ${p.qty} bori ${p.item} = ${inr(p.amount)}<br>
+    <span style="color:var(--mut)">${p.reasons.join(', ').replaceAll('_',' ')} · limit ${inr(p.limit)}, outstanding ${inr(p.due)}</span><br>
+    <div style="margin-top:8px"><button class="yes" data-d="${p.id}" data-a="1">Approve</button><button class="no" data-d="${p.id}" data-a="0">Reject</button></div></div>`).join('');
+  $('ledger').innerHTML=`<table><tr><th>Customer</th><th class="num">Limit</th><th class="num">Outstanding</th></tr>`+
+   s.customers.map(c=>`<tr><td>${c.name}</td><td class="num">${inr(c.limit)}</td><td class="num">${inr(c.due)}</td></tr>`).join('')+`</table>
+   <table style="margin-top:8px"><tr><th>Item</th><th class="num">Rate / bori</th><th class="num">Stock (bori)</th></tr>`+
+   s.stock.map(i=>`<tr><td>${i.name}</td><td class="num">${inr(i.rate)}</td><td class="num">${i.stock}</td></tr>`).join('')+`</table>`+
+   (s.invoices.length?`<table style="margin-top:8px"><tr><th>Invoice</th><th>Customer</th><th class="num">Amount</th></tr>`+
+   s.invoices.map(i=>`<tr class="${i.void?'void':''}"><td>${i.id}</td><td>${i.customer} · ${i.qty} ${i.item}</td><td class="num">${inr(i.amount)}</td></tr>`).join('')+`</table>`:'');
+}
+function onMsg(e){
+  if(e.data instanceof ArrayBuffer){playPcm(e.data);return}
+  const m=JSON.parse(e.data);
+  if(m.type==='ready'){ready=true;status('Listening…')}
+  else if(m.type==='user')bubble('u',m.text,!!m.typed)
+  else if(m.type==='agent')bubble('a',m.text)
+  else if(m.type==='interrupted'){stopPlayback();status('Listening… (interrupted)')}
+  else if(m.type==='turn_complete'){setTimeout(()=>{if(ready)status('Listening…')},600)}
+  else if(m.type==='latency'){lat.push(m.seconds);$('mLast').textContent=m.seconds.toFixed(2)+' s';$('mMed').textContent=median(lat).toFixed(2)+' s'}
+  else if(m.type==='tool')addTool(m)
+  else if(m.type==='state')renderState(m)
+  else if(m.type==='reset'){$('trail').innerHTML='<div class="empty">Tool calls will appear here with timings.</div>';acts=0;$('mAct').textContent=0}
+  else if(m.type==='error'||m.type==='info'){status(m.message);if(m.type==='error')stop(true)}
+}
+const worklet=`class Cap extends AudioWorkletProcessor{constructor(){super();this.r=sampleRate/16000;this.a=0;this.s=0;this.o=[]}
+process(i){const c=i[0][0];if(!c)return true;for(let k=0;k<c.length;k++){this.a++;this.s+=c[k];if(this.a>=this.r){this.o.push(this.s/this.a);this.s=0;this.a-=this.r}}
+if(this.o.length>=512){const x=new Int16Array(this.o.length);for(let k=0;k<x.length;k++){const v=Math.max(-1,Math.min(1,this.o[k]));x[k]=v<0?v*32768:v*32767}this.port.postMessage(x.buffer,[x.buffer]);this.o=[]}return true}}
+registerProcessor('cap',Cap)`;
+async function start(){
+  try{
+    playCtx=new (window.AudioContext||window.webkitAudioContext)({sampleRate:24000});
+    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
+  }catch(err){status('Microphone blocked – you can still type');connectWs(false);return}
+  micCtx=new (window.AudioContext||window.webkitAudioContext)();
+  await micCtx.audioWorklet.addModule(URL.createObjectURL(new Blob([worklet],{type:'application/javascript'})));
+  node=new AudioWorkletNode(micCtx,'cap');
+  node.port.onmessage=ev=>{if(ready&&ws&&ws.readyState===1)ws.send(ev.data)};
+  const src=micCtx.createMediaStreamSource(stream),mute=micCtx.createGain();mute.gain.value=0;
+  src.connect(node);node.connect(mute);mute.connect(micCtx.destination);
+  connectWs(true);
+}
+function connectWs(){
+  if(!playCtx)playCtx=new (window.AudioContext||window.webkitAudioContext)({sampleRate:24000});
+  status('Connecting…');
+  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');ws.binaryType='arraybuffer';
+  ws.onmessage=onMsg;ws.onclose=()=>{if(ready)stop(true)};
+  $('go').textContent='⏹ Stop';$('go').classList.add('on');
+}
+function stop(fromServer){
+  ready=false;stopPlayback();
+  try{ws&&ws.close()}catch(e){}ws=null;
+  if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
+  if(micCtx)micCtx.close();micCtx=null;node=null;
+  $('go').textContent='🎤 Start talking';$('go').classList.remove('on');
+  if(!fromServer)status('Stopped');
+}
+$('go').onclick=()=>ws?stop():start();
+function sendText(t){
+  t=t.trim();if(!t)return;
+  if(!ws||ws.readyState!==1){status('Press Start first');return}
+  ws.send(JSON.stringify({type:'text',text:t}));
+}
+$('send').onclick=()=>{sendText($('txt').value);$('txt').value=''};
+$('txt').onkeydown=e=>{if(e.key==='Enter'){sendText($('txt').value);$('txt').value=''}};
+document.querySelectorAll('.chips button').forEach(b=>b.onclick=()=>sendText(b.dataset.t));
+$('appr').onclick=e=>{const b=e.target.closest('button[data-d]');if(!b||!ws)return;ws.send(JSON.stringify({type:'owner',draft_id:b.dataset.d,approve:b.dataset.a==='1'}))};
+$('reset').onclick=()=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'reset'}))};
+renderState({invoices:[],pending:[],customers:[{name:'Rahim Traders',limit:50000,due:35000},{name:'Sharma Kirana',limit:100000,due:20000},{name:'Das Stores',limit:60000,due:5000},{name:'Rahman Stores',limit:40000,due:10000}],stock:[{name:'Rice',rate:1950,stock:180},{name:'Atta',rate:1650,stock:90},{name:'Sugar',rate:2150,stock:60}]});
+</script>
+</body>
+</html>
