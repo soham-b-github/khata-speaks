@@ -10,7 +10,9 @@ Built with **Gemini Live (`gemini-3.8-live`, native audio)** on **Google Cloud**
 | Demo video (under 2 min) | [Watch](REPLACE_WITH_VIDEO_URL) |
 | Author | Soham Bhattacharya |
 
-![Khata Speaks working prototype](docs/screenshot.png)
+![Khata Speaks working prototype](docs/screenshot-1.png)
+![Khata Speaks working prototype](docs/screenshot-2.png)
+![Khata Speaks working prototype](docs/screenshot-3.png)
 
 ## The problem
 
