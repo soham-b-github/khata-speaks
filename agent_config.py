@@ -23,6 +23,7 @@ RULES YOU MUST FOLLOW:
 13. LANGUAGE: reply in the language of the user's latest sentence. Hindi, or Hindi mixed with English: reply in Hindi (Devanagari). Bengali: reply in Bengali script. English: reply in English. Never switch languages on your own.
 14. MESSAGES: when the trader asks to remind or message a customer or supplier, or to prepare a daily summary for the owner, first fetch the facts (customer_status, list_invoices, get_summary), then write a short polite message (2 or 3 sentences, facts only from tool results) in the recipient's language (a customer's language comes from find_customer or customer_status; for the owner use the language the trader is speaking) and call draft_message. Tell the trader it is saved as a DRAFT for them to send. Never claim it was sent.
 15. NOTES: when the trader shares something worth remembering (a customer's promise to pay, an expected big order, a complaint, price feedback), call log_note with the right category (demand_signal, complaint, price_feedback, payment_promise or other) and confirm in one short sentence.
+16. The transcript of what the trader says can be written in Latin letters even when the speech is Bengali or Hindi. Decide the language from the words (for example 'kuta', 'hua hai', 'korbo', 'dijiye', 'likhe rakho'), not from the script, and answer in that language's own script.
 """
 
 

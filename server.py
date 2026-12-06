@@ -164,6 +164,13 @@ async def run_session(ws: WebSocket):
             await send({"type": "ready", "model": MODEL, "limit": MAX_SESSION_S})
             await send(snapshot(b, pending))
 
+            async def say(text):
+                try:
+                    await session.send_realtime_input(text=text)
+                except Exception:
+                    await session.send_client_content(
+                        turns=types.Content(role="user", parts=[types.Part(text=text)]), turn_complete=True)
+
             async def handle_tools(tool_call):
                 responses = []
                 for fc in tool_call.function_calls:
@@ -197,7 +204,7 @@ async def run_session(ws: WebSocket):
                             st["t_user"], st["waiting"] = time.perf_counter(), True
                             st["last_voice"] = st["t_user"]
                             await send({"type": "user", "text": txt, "typed": True})
-                            await session.send_realtime_input(text=txt)
+                            await say(txt)
                         elif kind == "owner":
                             did, approve = data.get("draft_id"), bool(data.get("approve"))
                             if did in pending:
@@ -208,7 +215,7 @@ async def run_session(ws: WebSocket):
                                 note = (f"[OWNER DECISION] Draft {did} was {word} by the owner. "
                                         + ("Tell the trader and call confirm_order now with user_words='owner_approved'."
                                            if approve else "Tell the trader."))
-                                await session.send_realtime_input(text=note)
+                                await say(note)
                         elif kind == "export":
                             await send({"type": "export", "files": b.export_csv()})
                         elif kind == "audio_end":

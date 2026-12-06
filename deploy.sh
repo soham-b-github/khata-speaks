@@ -14,7 +14,7 @@ gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregi
   secretmanager.googleapis.com aiplatform.googleapis.com
 PROJECT_NUMBER=$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')
 SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
-COMMON="GEMINI_LIVE_MODEL=gemini-3.8-live,GEMINI_API_VERSION=v1beta,MAX_SESSION_SECONDS=180,MAX_SESSIONS=3,PER_IP_PER_HOUR=8,DAILY_SESSION_CAP=150,SILENCE_MS=400"
+COMMON="GEMINI_LIVE_MODEL=gemini-3.8-live,GEMINI_API_VERSION=v1beta,MAX_SESSION_SECONDS=180,MAX_SESSIONS=3,PER_IP_PER_HOUR=8,DAILY_SESSION_CAP=120,SILENCE_MS=400"
 if [ "$MODE" = "key" ]; then
   : "${COUPON_KEY:?export COUPON_KEY=<Gemini API key created in the coupon project>}"
   if gcloud secrets describe gemini-coupon-key >/dev/null 2>&1; then
@@ -31,5 +31,5 @@ else
   AUTH=(--set-env-vars "USE_VERTEX=1,GOOGLE_CLOUD_PROJECT=$PROJECT_ID,GOOGLE_CLOUD_LOCATION=$REGION,$COMMON")
 fi
 gcloud run deploy "$SERVICE" --source . --region "$REGION" --allow-unauthenticated \
-  --cpu 1 --memory 512Mi --concurrency 8 --min-instances 0 --max-instances 2 --timeout 600 --cpu-boost "${AUTH[@]}"
+  --cpu 1 --memory 512Mi --concurrency 8 --min-instances 0 --max-instances 1 --timeout 600 --cpu-boost "${AUTH[@]}"
 echo; echo "Service URL:"; gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)'

@@ -73,6 +73,8 @@ dialog{max-width:760px;width:92%;border:1px solid var(--rule);border-radius:10px
 dialog::backdrop{background:rgba(10,16,32,.55)}dialog pre{max-height:60vh;overflow:auto;background:var(--paper);padding:12px;border-radius:6px;font-size:12.5px}
 footer{padding-top:14px;border-top:1px solid var(--rule);color:var(--mut);font-size:13.5px}
 .t.human{background:color-mix(in srgb,var(--warn) 10%,transparent)}.t.human code::before{content:"human · ";color:var(--warn)}
+.about{background:rgba(255,255,255,.14);color:#fff;border:0;padding:0 16px;min-height:38px;border-radius:99px;font-size:15px;cursor:pointer}.about:hover{background:rgba(255,255,255,.24)}
+#aboutDlg{max-width:860px}#aboutDlg td:first-child{width:36%;font-weight:600}
 .msg{border:1px solid var(--rule);border-radius:6px;padding:10px 12px;margin-bottom:8px;background:var(--panel)}
 .msg header{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:14px}.msg p{margin:6px 0 8px;white-space:pre-wrap}
 .tag{border:1px solid var(--rule);border-radius:99px;padding:0 9px;font-size:12.5px;color:var(--mut)}
@@ -84,7 +86,7 @@ footer{padding-top:14px;border-top:1px solid var(--rule);color:var(--mut);font-s
 <header class="top">
   <div class="brand"><div class="mark" aria-hidden="true">ख</div><div><h1>Khata Speaks</h1><p>Say the order. The ledger does the rest.</p></div></div>
   <div class="langs" aria-label="Languages"><span>বাংলা</span><span>हिन्दी</span><span>English</span></div>
-  <div class="live"><div id="timer"></div><div id="status" data-state="idle">Not connected</div></div>
+  <div class="live"><button class="about" id="about">How it works</button><div id="timer"></div><div id="status" data-state="idle">Not connected</div></div>
 </header>
 <ol id="flow" aria-label="How an order flows through the agent">
   <li data-s="voice">Voice</li><li data-s="understand">Understood</li><li data-s="rules">Rules checked</li><li data-s="owner">Owner approval</li><li data-s="invoice">GST invoice</li><li data-s="erp">Posted to ERP</li>
@@ -133,6 +135,18 @@ footer{padding-top:14px;border-top:1px solid var(--rule);color:var(--mut);font-s
   </div>
   <footer>Built with Gemini Live (gemini-3.8-live) on Google Cloud. Customers, GSTINs, stock and invoices in this demo are synthetic.</footer>
 </main>
+<dialog id="aboutDlg"><h2 style="margin-top:0">How Khata Speaks meets the PS 02 brief</h2>
+<p style="margin:0 0 10px;color:var(--mut)">Browser mic → FastAPI on Google Cloud Run → Gemini Live (gemini-3.8-live) → tools: rules engine, ledger and stock, GST e-invoice ERP adapter. Business systems are mocked with synthetic data.</p>
+<table><tr><th>Brief asks for</th><th>Where to see it</th></tr>
+<tr><td>Live voice, interruptions, spoken corrections</td><td>Talk over the agent; say “no, 7 bags”. The old invoice is replaced only when the new one is confirmed.</td></tr>
+<tr><td>Bengali, Hindi, English, mixed speech, noise</td><td>Speak in any; the reply follows your language. “Noise test” mixes worst-case noise into the mic.</td></tr>
+<tr><td>Tool and API calling, multi-step orchestration</td><td>The flow strip and “What the agent did”: customer, rules, owner, GST invoice, ERP post, each with timing.</td></tr>
+<tr><td>Exceptions: unclear, duplicate, over limit, no stock, odd price</td><td>The agent re-asks or blocks. Try “Rahim, 25 bags”: it exceeds his credit limit.</td></tr>
+<tr><td>Human in the loop</td><td>The “Waiting for the owner” card with Approve and Reject. Human steps are marked in the trail.</td></tr>
+<tr><td>Transaction safety</td><td>Spoken read-back; a spoken yes is verified in code before anything is booked; undo or amend by invoice number.</td></tr>
+<tr><td>Measured value</td><td>Top strip and scorecard: response time, order-to-invoice time, AI cost per invoice, straight-through rate.</td></tr>
+<tr><td>Bonus: spoken input to content</td><td>Reminders drafted in each customer’s language, spoken notes filed by category, CSV export.</td></tr></table>
+<div class="controls"><button class="ghost" onclick="document.getElementById('aboutDlg').close()">Close</button></div></dialog>
 <dialog id="dlg"><b>Latest GST e-invoice payload</b> <small>(e-invoice style, posted to the ERP adapter)</small><pre id="pre"></pre><button class="ghost" onclick="document.getElementById('dlg').close()">Close</button></dialog>
 <script>
 const $=id=>document.getElementById(id);
@@ -307,6 +321,7 @@ document.querySelectorAll('.chips button').forEach(b=>b.onclick=()=>sendText(b.d
 $('appr').onclick=e=>{const b=e.target.closest('button[data-d]');if(!b||!ws)return;ws.send(JSON.stringify({type:'owner',draft_id:b.dataset.d,approve:b.dataset.a==='1'}))};
 $('csv').onclick=()=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'export'}));else status('Start a session first')};
 $('outbox').onclick=e=>{const b=e.target.closest('button[data-copy]');if(!b)return;navigator.clipboard?.writeText(window._drafts[b.dataset.copy]||'');b.textContent='Copied'};
+$('about').onclick=()=>$('aboutDlg').showModal();
 $('einv').onclick=()=>{$('pre').textContent=lastEinv?JSON.stringify(lastEinv,null,2):'No invoice committed yet.';$('dlg').showModal()};
 $('reset').onclick=()=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'reset'}))};
 renderState({invoices:[],pending:[],customers:[{name:'Rahim Traders',limit:50000,due:35000},{name:'Sharma Kirana',limit:100000,due:20000},{name:'Das Stores',limit:60000,due:5000},{name:'Rahman Stores',limit:40000,due:10000}],stock:[{name:'Rice',rate:1950,stock:180},{name:'Atta',rate:1650,stock:90},{name:'Sugar',rate:2150,stock:60}]});
