@@ -481,7 +481,35 @@ class KhataBackend:
     # ---------- bonus: spoken contributions -> structured notes and shareable drafts ----------
     NOTE_CATEGORIES = ("demand_signal", "complaint", "price_feedback", "payment_promise", "other")
 
-    def draft_message(self, customer, text, language=None, channel="whatsapp", purpose="reminder"):
+    @staticmethod
+    def _figures(text):
+        """All whole-rupee figures >= 100 in a text (Latin, Bengali or Devanagari digits, any comma style)."""
+        import re
+        t = "".join(str(unicodedata.digit(ch, 0)) if ch.isdigit() else ch for ch in str(text))
+        out = set()
+        for m in re.finditer(r"\d[\d,]*(?:\.\d+)?", t):
+            try:
+                v = float(m.group().replace(",", ""))
+            except ValueError:
+                continue
+            if v >= 100 and not 1900 <= v <= 2100:      # ignore small counts and years
+                out.add(round(v))
+        return out
+
+    def _ledger_figures(self):
+        s = set()
+        live = [i for i in self.invoices if not i["void"]]
+        for k, c in self.customers.items():
+            s |= {c["limit"], c["due"], c["limit"] - c["due"], round(sum(i["amount"] for i in live if i["customer_id"] == k))}
+        for i in self.invoices:
+            s |= {round(i["amount"]), round(i["taxable"]), round(i["cgst"]), round(i["sgst"]), round(i["cgst"] + i["sgst"])}
+        s |= {round(sum(i["amount"] for i in live)), round(sum(i["cgst"] + i["sgst"] for i in live))}
+        for it in self.items.values():
+            s |= {round(it["rate"]), round(it["stock"])}
+        s |= {round(d["amount"]) for d in self.drafts.values()}
+        return s
+
+    def draft_message(self, customer, text, language=None, channel="whatsapp", purpose="reminder", trader_figures=None):
         """Save a message (composed by the agent in the recipient's language) as a DRAFT for the owner to send."""
         t0 = time.perf_counter()
         who = str(customer or "").strip()
@@ -494,6 +522,15 @@ class KhataBackend:
                 self._log("draft_message", res["status"], who, (time.perf_counter() - t0) * 1000)
                 return res
             to, lang = c["name"], language or c["language"]
+        if to != "Supplier":                         # every figure in a customer/owner message must come from the ledger
+            allowed = self._ledger_figures() | {round(float(x)) for x in (trader_figures or []) if str(x).replace(".", "", 1).isdigit()}
+            bad = sorted(n for n in self._figures(text) if n not in allowed)
+            if bad:
+                res = {"status": "needs_correction",
+                       "message": f"These figures are not in the ledger: {bad}. Rewrite using only exact figures from customer_status, "
+                                  "list_invoices or gst_summary (or amounts the trader stated)."}
+                self._log("draft_message", "needs_correction", f"unverified figures {bad}", (time.perf_counter() - t0) * 1000)
+                return res
         msg = {"id": f"MSG-{next(self._msg):03d}", "to": to, "language": lang, "channel": str(channel or "whatsapp").lower(),
                "purpose": str(purpose or "message").lower(), "text": str(text or "")[:600], "status": "draft"}
         self.outbox.append(msg)

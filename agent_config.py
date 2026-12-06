@@ -91,10 +91,20 @@ DECLS = [
         name="customer_status", description="A customer's credit limit, outstanding balance, headroom and today's orders.",
         parameters=schema({"name": (S, "Customer name")}, ["name"])),
     types.FunctionDeclaration(
-        name="draft_message", description="Save a message to a customer, supplier or the owner as a draft (WhatsApp or SMS) in the recipient's language.",
-        parameters=schema({"customer": (S, "Customer name, or 'owner' or 'supplier'"), "text": (S, "The message text, in the recipient's language"),
-                           "language": (S, "Bengali, Hindi or English; omit to use the customer's language"),
-                           "channel": (S, "whatsapp or sms"), "purpose": (S, "reminder, summary, restock or other")}, ["customer", "text"])),
+        name="draft_message",
+        description="Save a message to a customer, supplier or the owner as a draft (WhatsApp or SMS) in the recipient's language. Every rupee figure must come from tool results; the system rejects figures that are not in the ledger.",
+        parameters=types.Schema(
+            type=types.Type.OBJECT,
+            properties={
+                "customer": types.Schema(type=S, description="Customer name, or 'owner' or 'supplier'"),
+                "text": types.Schema(type=S, description="The message text, in the recipient's language"),
+                "language": types.Schema(type=S, description="Bengali, Hindi or English; omit to use the customer's language"),
+                "channel": types.Schema(type=S, description="whatsapp or sms"),
+                "purpose": types.Schema(type=S, description="reminder, summary, restock or other"),
+                "trader_figures": types.Schema(type=types.Type.ARRAY, items=types.Schema(type=N),
+                                               description="Rupee amounts the trader explicitly stated for this message (for example a part-payment). Omit otherwise."),
+            },
+            required=["customer", "text"])),
     types.FunctionDeclaration(
         name="log_note", description="Record a spoken remark about a customer as a categorized note.",
         parameters=schema({"customer": (S, "Customer name"), "category": (S, "demand_signal, complaint, price_feedback, payment_promise or other"),

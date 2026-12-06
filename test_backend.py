@@ -207,6 +207,19 @@ def test_csv_seed_messages_notes_and_export():
     assert "INV-0001" in files["invoices.csv"] and "Das Stores" in files["invoices.csv"] and files["ledger.csv"].startswith("\ufeff")
 
 
+def test_draft_figures_are_verified_against_ledger():
+    b = fresh()
+    ok = b.draft_message("Rahim", "নমস্কার, আপনার বকেয়া ৩৫,০০০ টাকা। অনুগ্রহ করে পরিশোধ করুন।")
+    assert ok["status"] == "drafted"
+    ok2 = b.draft_message("Rahim", "आपका बकाया ₹35,000 है, लिमिट ₹50,000 है।")
+    assert ok2["status"] == "drafted"
+    bad = b.draft_message("Rahim", "Your outstanding is Rs 36,000.")
+    assert bad["status"] == "needs_correction" and len(b.outbox) == 2
+    assert b.draft_message("Rahim", "Please pay Rs 20,000 by Friday.", trader_figures=[20000])["status"] == "drafted"
+    assert b.draft_message("supplier", "Please send 250 bori rice.")["status"] == "drafted"
+    assert b.draft_message("Rahim", "Meeting on 12 December 2026, dues 35,000.")["status"] == "drafted"
+
+
 def test_garbage_or_echo_cannot_commit():
     b = fresh()
     r = b.prepare_order("Sharma", "rice", 10)
