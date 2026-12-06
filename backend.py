@@ -49,33 +49,45 @@ def is_yes(text):
     return bool(tokens & YES_TOKENS) or any(p in t for p in YES_PHRASES)
 
 
+_GS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+
+def gstin_with_check(body14):
+    """Append the official GSTIN check character (mod-36) to a 14-character body."""
+    total = 0
+    for i, ch in enumerate(body14):
+        p = _GS.index(ch) * (1 if i % 2 == 0 else 2)
+        total += p // 36 + p % 36
+    return body14 + _GS[(36 - total % 36) % 36]
+
+
+def valid_gstin(g):
+    import re
+    g = str(g or "").upper()
+    return bool(re.fullmatch(r"\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]", g)) and gstin_with_check(g[:14]) == g
+
+
+def _read_csv(name):
+    import csv, os
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", name)
+    with open(path, encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
+
+
 def seed_customers():
-    # GSTINs are synthetic placeholders (not real registrations).
-    return {
-        "C001": {"name": "Rahim Traders", "limit": 50000, "due": 35000, "gstin": "19AAACR1111A1Z1",
-                 "aliases": ["rahim", "rahim traders", "রহিম", "रहीम"]},
-        "C002": {"name": "Sharma Kirana", "limit": 100000, "due": 20000, "gstin": "19AAACS2222B1Z2",
-                 "aliases": ["sharma", "sharma kirana", "শর্মা", "शर्मा"]},
-        "C003": {"name": "Das Stores", "limit": 60000, "due": 5000, "gstin": "19AAACD3333C1Z3",
-                 "aliases": ["das", "das stores", "দাস", "दास"]},
-        "C004": {"name": "Rahman Stores", "limit": 40000, "due": 10000, "gstin": "19AAACR4444D1Z4",
-                 "aliases": ["rahman", "rahman stores", "রহমান", "रहमान"]},
-    }
+    """Seed data lives in data/customers.csv (editable). GSTINs get their official check character here."""
+    return {r["id"]: {"name": r["name"], "limit": int(r["limit"]), "due": int(r["due"]),
+                      "gstin": gstin_with_check(r["gstin_body"]), "language": r["language"],
+                      "aliases": r["aliases"].split("|")} for r in _read_csv("customers.csv")}
 
 
 def seed_items():
-    # Rates are GST-inclusive. HSN codes / GST rates are configurable demo values - verify before real use.
-    return {
-        "rice": {"name": "Rice", "rate": 1950, "stock": 180, "hsn": "1006", "gst": 5.0,
-                 "aliases": ["rice", "chawal", "chal", "chaal", "চাল", "चावल"]},
-        "atta": {"name": "Atta", "rate": 1650, "stock": 90, "hsn": "1101", "gst": 5.0,
-                 "aliases": ["atta", "aata", "আটা", "आटा"]},
-        "sugar": {"name": "Sugar", "rate": 2150, "stock": 60, "hsn": "1701", "gst": 5.0,
-                  "aliases": ["sugar", "chini", "চিনি", "चीनी"]},
-    }
+    """Rates are GST-inclusive. HSN codes / GST rates come from data/items.csv (demo values: verify before real use)."""
+    return {r["key"]: {"name": r["name"], "rate": float(r["rate"]), "stock": float(r["stock"]), "hsn": r["hsn"],
+                       "gst": float(r["gst"]), "aliases": r["aliases"].split("|")} for r in _read_csv("items.csv")}
 
 
-SELLER = {"Gstin": "19AAACK0000K1Z9", "LglNm": "Demo Wholesale Traders", "Addr1": "Burrabazar",
+SELLER = {"Gstin": gstin_with_check("19AAACK0000K1Z"), "LglNm": "Demo Wholesale Traders", "Addr1": "Burrabazar",
           "Loc": "Kolkata", "Pin": 700007, "Stcd": "19"}
 
 
@@ -86,6 +98,9 @@ class MockErpAdapter:
         self.posted = {}
 
     def post_invoice(self, payload):
+        for who in ("SellerDtls", "BuyerDtls"):
+            if not valid_gstin(payload[who]["Gstin"]):
+                return {"status": 400, "error": f"Invalid {who[:-4].lower()} GSTIN", "ack_no": None, "irn": None}
         irn = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:32]
         self.posted[irn] = payload
         return {"status": 201, "irn": irn, "ack_no": f"ACK{len(self.posted):06d}"}
@@ -103,6 +118,9 @@ class KhataBackend:
         self.items = seed_items()
         self.erp = MockErpAdapter()
         self.drafts = {}
+        self.outbox = []
+        self.notes = []
+        self._msg = itertools.count(1)
         self.invoices = []
         self.trail = []
         self._inv = itertools.count(1)
@@ -140,7 +158,7 @@ class KhataBackend:
             k = hits[0][1]
             c = self.customers[k]
             res = {"status": "found", "customer_id": k, "name": c["name"],
-                   "credit_limit": c["limit"], "outstanding": c["due"]}
+                   "credit_limit": c["limit"], "outstanding": c["due"], "language": c["language"]}
         self._log("find_customer", res["status"], res.get("name", name), (time.perf_counter() - t0) * 1000)
         return res
 
@@ -308,10 +326,14 @@ class KhataBackend:
             t1 = time.perf_counter()
             inv = self.invoices[-1]
             ack = self.erp.post_invoice(self.einvoice_payload(inv))
-            inv["erp"] = ack
-            res["erp"] = {"status": ack["status"], "ack_no": ack["ack_no"]}
-            self._log("erp.post_invoice", f"{ack['status']} Created", f"{inv['id']} IRN {ack['irn'][:10]}…",
-                      (time.perf_counter() - t1) * 1000)
+            inv["erp"] = ack if ack["status"] == 201 else None
+            res["erp"] = {"status": ack["status"], "ack_no": ack.get("ack_no")}
+            if ack["status"] == 201:
+                self._log("erp.post_invoice", "201 Created", f"{inv['id']} IRN {ack['irn'][:10]}…",
+                          (time.perf_counter() - t1) * 1000)
+            else:
+                self._log("erp.post_invoice", f"{ack['status']} Rejected", ack.get("error", ""),
+                          (time.perf_counter() - t1) * 1000)
         return res
 
     def _confirm(self, draft_id, user_words="", replaces_invoice=None):
@@ -438,7 +460,7 @@ class KhataBackend:
             k = c["customer_id"]
             cu = self.customers[k]
             rows = [self._inv_row(i) for i in self.invoices if i["customer_id"] == k and not i["void"]]
-            res = {"status": "ok", "customer": cu["name"], "credit_limit": cu["limit"], "outstanding": cu["due"],
+            res = {"status": "ok", "customer": cu["name"], "language": cu["language"], "credit_limit": cu["limit"], "outstanding": cu["due"],
                    "headroom": cu["limit"] - cu["due"], "orders": rows}
         self._log("customer_status", res["status"], res.get("customer", str(name)), (time.perf_counter() - t0) * 1000)
         return res
@@ -456,6 +478,64 @@ class KhataBackend:
         self._log("gst_summary", "ok", f"{len(live)} invoices", (time.perf_counter() - t0) * 1000)
         return res
 
+    # ---------- bonus: spoken contributions -> structured notes and shareable drafts ----------
+    NOTE_CATEGORIES = ("demand_signal", "complaint", "price_feedback", "payment_promise", "other")
+
+    def draft_message(self, customer, text, language=None, channel="whatsapp", purpose="reminder"):
+        """Save a message (composed by the agent in the recipient's language) as a DRAFT for the owner to send."""
+        t0 = time.perf_counter()
+        who = str(customer or "").strip()
+        if who.lower() in ("owner", "supplier"):
+            to, lang = who.title(), language or "Bengali"
+        else:
+            c = self.find_customer(who)
+            if c["status"] != "found":
+                res = {"status": c["status"], "message": c.get("message", "Ask which customer.")}
+                self._log("draft_message", res["status"], who, (time.perf_counter() - t0) * 1000)
+                return res
+            to, lang = c["name"], language or c["language"]
+        msg = {"id": f"MSG-{next(self._msg):03d}", "to": to, "language": lang, "channel": str(channel or "whatsapp").lower(),
+               "purpose": str(purpose or "message").lower(), "text": str(text or "")[:600], "status": "draft"}
+        self.outbox.append(msg)
+        res = {"status": "drafted", "id": msg["id"], "to": to, "language": lang, "channel": msg["channel"]}
+        self._log("draft_message", "drafted", f"{msg['id']} to {to} ({lang})", (time.perf_counter() - t0) * 1000)
+        return res
+
+    def log_note(self, customer, category, text):
+        """Capture a spoken remark (promise to pay, expected demand, complaint, price feedback) as a structured note."""
+        t0 = time.perf_counter()
+        cat = str(category or "other").lower().replace(" ", "_")
+        cat = cat if cat in self.NOTE_CATEGORIES else "other"
+        c = self.find_customer(customer) if customer else {"status": "none"}
+        who = c["name"] if c["status"] == "found" else (str(customer) if customer else "General")
+        note = {"id": f"NOTE-{len(self.notes) + 1:03d}", "customer": who, "category": cat, "text": str(text or "")[:300]}
+        self.notes.append(note)
+        self._log("log_note", "saved", f"{cat}: {who}", (time.perf_counter() - t0) * 1000)
+        return {"status": "saved", "id": note["id"], "category": cat, "customer": who}
+
+    def export_csv(self):
+        """CSV exports of the ledger, stock, invoices and messages (accountant / Tally-import friendly, UTF-8 with BOM)."""
+        import csv, io
+
+        def make(header, rows):
+            buf = io.StringIO()
+            w = csv.writer(buf)
+            w.writerow(header)
+            w.writerows(rows)
+            return "\ufeff" + buf.getvalue()
+        led = [[c["name"], c["gstin"], c["language"], c["limit"], c["due"], c["limit"] - c["due"]] for c in self.customers.values()]
+        stock = [[i["name"], i["hsn"], i["rate"], i["gst"], i["stock"]] for i in self.items.values()]
+        inv = [[i["id"], time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(i["ts"])), self.customers[i["customer_id"]]["name"],
+                self.customers[i["customer_id"]]["gstin"],
+                "; ".join(f"{l['qty']:g} bori {self.items[l['item']]['name']} @{l['rate']:g}" for l in i["lines"]),
+                i["taxable"], i["cgst"], i["sgst"], i["amount"], i["payment"], "cancelled" if i["void"] else "active",
+                (i.get("erp") or {}).get("ack_no", ""), (i.get("erp") or {}).get("irn", "")] for i in self.invoices]
+        msgs = [[m["id"], m["to"], m["language"], m["channel"], m["purpose"], m["status"], m["text"]] for m in self.outbox]
+        return {"ledger.csv": make(["customer", "gstin", "language", "credit_limit", "outstanding", "headroom"], led),
+                "stock.csv": make(["item", "hsn", "rate_incl_gst", "gst_percent", "stock_bori"], stock),
+                "invoices.csv": make(["invoice_id", "date", "customer", "buyer_gstin", "items", "taxable_value", "cgst", "sgst", "total", "payment", "status", "erp_ack", "irn"], inv),
+                "messages.csv": make(["id", "to", "language", "channel", "purpose", "status", "text"], msgs)}
+
     def get_summary(self):
         live = [i for i in self.invoices if not i["void"]]
         return {"invoices": len(live), "total_value": sum(i["amount"] for i in live),
@@ -468,5 +548,5 @@ class KhataBackend:
                 "request_approval": self.request_approval, "check_approval": self.check_approval,
                 "confirm_order": self.confirm_order, "undo_last_entry": self.undo_last_entry,
                 "list_invoices": self.list_invoices, "customer_status": self.customer_status,
-                "gst_summary": self.gst_summary,
+                "gst_summary": self.gst_summary, "draft_message": self.draft_message, "log_note": self.log_note,
                 "get_summary": self.get_summary}

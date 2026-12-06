@@ -92,6 +92,8 @@ def snapshot(b, pending):
                       "amount": v["amount"], "gst": round(v["cgst"] + v["sgst"], 2), "payment": v["payment"],
                       "void": v["void"], "ack": (v.get("erp") or {}).get("ack_no")} for v in b.invoices][-8:],
         "pending": drafts,
+        "outbox": b.outbox[-6:],
+        "notes": b.notes[-6:],
         "einvoice": b.einvoice_payload(live[-1]) if live else None,
     }
 
@@ -207,6 +209,8 @@ async def run_session(ws: WebSocket):
                                         + ("Tell the trader and call confirm_order now with user_words='owner_approved'."
                                            if approve else "Tell the trader."))
                                 await session.send_realtime_input(text=note)
+                        elif kind == "export":
+                            await send({"type": "export", "files": b.export_csv()})
                         elif kind == "audio_end":
                             await session.send_realtime_input(audio_stream_end=True)
                         elif kind == "reset":

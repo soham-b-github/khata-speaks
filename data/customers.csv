@@ -1,0 +1,5 @@
+id,name,limit,due,gstin_body,language,aliases
+C001,Rahim Traders,50000,35000,19AAACR1111A1Z,Bengali,rahim|rahim traders|রহিম|रहीम
+C002,Sharma Kirana,100000,20000,19AAACS2222B1Z,Hindi,sharma|sharma kirana|শর্মা|शर्मा
+C003,Das Stores,60000,5000,19AAACD3333C1Z,Bengali,das|das stores|দাস|दास
+C004,Rahman Stores,40000,10000,19AAACR4444D1Z,Bengali,rahman|rahman stores|রহমান|रहमान

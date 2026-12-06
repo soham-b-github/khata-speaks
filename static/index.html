@@ -3,118 +3,164 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Khata Speaks – voice workflow for wholesalers</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎙️</text></svg>">
+<title>Khata Speaks: voice ledger for wholesale counters</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2220%22 fill=%22%23f2b632%22/><text x=%2250%22 y=%2275%22 font-size=%2270%22 text-anchor=%22middle%22>ख</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600&family=Hind:wght@400;600&family=Rozha+One&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#f4f6fb;--card:#fff;--ink:#1f2430;--mut:#5f6368;--line:#e1e5ee;--blue:#1a73e8;--red:#d93025;--grn:#188038;--amb:#b06000;--chip:#eef2fb}
-@media (prefers-color-scheme:dark){:root{--bg:#0f1218;--card:#181c25;--ink:#e8eaf0;--mut:#9aa3b2;--line:#2a3040;--blue:#7ab0ff;--red:#ff8a80;--grn:#6fd48a;--amb:#ffc266;--chip:#222836}}
+:root{--paper:#f2f5fb;--panel:#fff;--ink:#16203a;--mut:#5b6785;--rule:#cdd8ee;--soft:#e8eefa;--margin:#d2453d;--ok:#1f7a4d;--warn:#b86e00;--bad:#b3261e;--blue:#2750c8;
+--disp:"Rozha One","Noto Serif Devanagari",Georgia,serif;--body:"Hind Siliguri","Hind","Noto Sans Bengali","Noto Sans Devanagari",system-ui,sans-serif}
+@media(prefers-color-scheme:dark){:root{--paper:#0e1423;--panel:#141b2f;--ink:#e8ecf8;--mut:#9aa6c4;--rule:#26304f;--soft:#1b2440;--margin:#ff7b72;--ok:#58d38c;--warn:#ffbf47;--bad:#ff8a80;--blue:#8fb0ff}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Sans Bengali","Noto Sans Devanagari",sans-serif}
-header{background:linear-gradient(90deg,#00285f,#0c101c 55%,#3c1216);color:#fff;padding:14px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-header h1{font-size:20px;margin:0}header small{opacity:.8}
-#status{margin-left:auto;padding:4px 12px;border-radius:99px;background:rgba(255,255,255,.15);font-size:13px}
-main{max-width:1200px;margin:0 auto;padding:16px}
-.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
-.m{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
-.m b{display:block;font-size:22px}.m span{color:var(--mut);font-size:12px}
-.grid{display:grid;grid-template-columns:1.1fr 1fr;gap:14px}
-@media(max-width:860px){.grid{grid-template-columns:1fr}}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
-.card h2{font-size:14px;margin:0 0 10px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
-#chat{height:300px;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:2px}
-.b{max-width:85%;padding:8px 12px;border-radius:12px;white-space:pre-wrap}
-.b.u{align-self:flex-end;background:#d2e3fc;color:#0b2a55}.b.a{align-self:flex-start;background:#e6f4ea;color:#0d3b1a}
-.b.u.typed{border:1px dashed #1a73e8}
-.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-button{font:inherit;border:0;border-radius:8px;padding:9px 14px;cursor:pointer}
-#go{background:var(--blue);color:#fff;font-weight:600}#go.on{background:var(--red)}
-.ghost{background:var(--chip);color:var(--ink)}
-input[type=text]{flex:1;min-width:140px;font:inherit;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
-.chips button{background:var(--chip);color:var(--ink);font-size:13px;padding:6px 10px;text-align:left}
-.hint{color:var(--mut);font-size:12px;margin-top:8px}
-.t{display:flex;gap:8px;align-items:center;padding:7px 9px;border-left:4px solid var(--grn);background:var(--chip);border-radius:6px;margin-bottom:6px;font-size:13px}
-.t.bad{border-color:var(--red)}.t.warn{border-color:var(--amb)}
-.t code{font-weight:600}.t .ms{margin-left:auto;color:var(--mut);white-space:nowrap}
-#trail{max-height:230px;overflow:auto}
-.ap{border:2px solid var(--amb);border-radius:10px;padding:10px;margin-bottom:8px}
-.ap button{margin-right:8px}.yes{background:var(--grn);color:#fff}.no{background:var(--red);color:#fff}
-table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left}
-th{color:var(--mut);font-weight:600}.void{text-decoration:line-through;color:var(--mut)}
-.num{text-align:right}.empty{color:var(--mut);font-size:13px}
-select.ghost{font:inherit;border:0;border-radius:8px;padding:9px 10px;background:var(--chip);color:var(--ink)}
-dialog{max-width:720px;width:92%;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);padding:16px}
-dialog pre{max-height:60vh;overflow:auto;background:var(--bg);padding:10px;border-radius:8px;font-size:12px}
-.sc{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}.sc div{background:var(--chip);border-radius:8px;padding:8px 10px}
-.sc b{display:block;font-size:20px}.sc span{font-size:12px;color:var(--mut)}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 var(--body)}
+.top{display:flex;align-items:center;gap:18px 24px;flex-wrap:wrap;padding:18px 28px;color:#fff;background:linear-gradient(100deg,#0b2a5b 0%,#12172b 55%,#6e1420 100%)}
+.brand{display:flex;gap:14px;align-items:center}
+.mark{width:48px;height:48px;border-radius:10px;display:grid;place-items:center;font:30px/1 var(--disp);background:#f2b632;color:#2a1700}
+h1{font:400 32px/1.1 var(--disp);margin:0;letter-spacing:.01em}
+.brand p{margin:2px 0 0;font-size:15px;opacity:.88}
+.langs{display:flex;gap:8px}.langs span{border:1px solid rgba(255,255,255,.4);border-radius:99px;padding:2px 12px;font-size:14px}
+.live{margin-left:auto;display:flex;align-items:center;gap:14px}#timer{font-size:14px;opacity:.9;min-width:70px}
+#status{--dot:#9aa6c4;display:inline-flex;align-items:center;gap:9px;padding:6px 16px;border-radius:99px;background:rgba(255,255,255,.14);font-size:15px}
+#status::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--dot);box-shadow:0 0 0 0 var(--dot)}
+#status[data-state=listen]{--dot:#58d38c}#status[data-state=speak]{--dot:#f2b632}
+#status[data-state=listen]::before,#status[data-state=speak]::before{animation:ping 1.5s infinite}
+@keyframes ping{70%{box-shadow:0 0 0 10px transparent}100%{box-shadow:0 0 0 0 transparent}}
+#flow{list-style:none;margin:0;padding:6px 28px;display:flex;overflow-x:auto;background:var(--panel);border-bottom:1px solid var(--rule)}
+#flow li{position:relative;flex:1 0 auto;min-width:120px;padding:8px 14px 8px 26px;font-size:14px;color:var(--mut);white-space:nowrap}
+#flow li::before{content:"";position:absolute;left:6px;top:50%;width:12px;height:12px;margin-top:-6px;border-radius:50%;border:2px solid var(--rule);background:var(--panel)}
+#flow li.on{color:var(--ink);font-weight:600}#flow li.on::before{background:var(--ok);border-color:var(--ok)}
+main{max-width:1260px;margin:0 auto;padding:22px 24px 36px}
+.totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));border-top:3px double var(--ink);border-bottom:1px solid var(--rule);margin-bottom:26px}
+.fig{padding:12px 16px;border-right:1px solid var(--rule)}.fig:last-child{border-right:0}
+.fig b{display:block;font:400 28px/1.15 var(--disp);font-variant-numeric:tabular-nums}.fig span{font-size:14px;color:var(--mut)}
+.grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:28px}
+@media(max-width:920px){.grid{grid-template-columns:1fr}.top{padding:16px}main{padding:16px}.live{margin-left:0}}
+.blk{margin-bottom:28px}h2{font:400 21px/1.2 var(--disp);margin:0 0 10px}
+#chat{height:340px;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:14px;background:var(--panel);border:1px solid var(--rule);border-radius:6px}
+.emptychat{margin:auto;text-align:center;color:var(--mut);max-width:36ch}.emptychat p{margin:4px 0}
+.b{max-width:84%;padding:9px 14px;border-radius:16px;white-space:pre-wrap;line-height:1.45}
+.b.u{align-self:flex-end;background:#2750c8;color:#fff;border-bottom-right-radius:4px}
+.b.a{align-self:flex-start;background:var(--soft);color:var(--ink);border-bottom-left-radius:4px}
+.b.u.typed{background:transparent;color:var(--blue);border:1.5px dashed var(--blue)}
+.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+button,select,input[type=text]{font:inherit;min-height:44px;border-radius:10px}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+#go{display:inline-flex;align-items:center;gap:10px;padding:0 24px;border:0;background:var(--ink);color:var(--paper);font-weight:600;cursor:pointer}
+#go::before{content:"";width:12px;height:12px;border-radius:50%;background:#e0554b}
+#go.on{background:#b3261e;color:#fff}#go.on::before{background:#fff;animation:ping 1.4s infinite;box-shadow:0 0 0 0 #fff}
+.ghost{border:1px solid var(--rule);background:var(--panel);color:var(--ink);padding:0 14px;cursor:pointer}
+input[type=text]{flex:1;min-width:160px;border:1px solid var(--rule);background:var(--panel);color:var(--ink);padding:0 12px}
+.eco{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mut)}.eco input{width:18px;height:18px}
+.hint{font-size:13px;color:var(--mut)}
+.chips button{border:1px solid var(--rule);background:var(--panel);color:var(--ink);border-radius:99px;min-height:40px;padding:0 16px;font-size:14.5px;cursor:pointer}
+.chips button:hover{border-color:var(--blue)}.chiprow{display:flex;flex-wrap:wrap;gap:8px}
+#trail{max-height:310px;overflow:auto;border:1px solid var(--rule);border-radius:4px;background:var(--panel) linear-gradient(90deg,transparent 46px,var(--margin) 46px,var(--margin) 47px,transparent 47px);padding:2px 12px 2px 60px}
+.t{display:grid;grid-template-columns:205px auto minmax(0,1fr) auto;gap:2px 12px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--rule);font-size:14.5px}
+.t code{font:600 13px ui-monospace,Menlo,Consolas,monospace;white-space:nowrap}.t span:nth-child(2){font-weight:600;color:var(--ok)}
+.t.warn span:nth-child(2){color:var(--warn)}.t.bad span:nth-child(2){color:var(--bad)}
+.t span:nth-child(3){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.t .ms{color:var(--mut);font-variant-numeric:tabular-nums}
+@media(max-width:600px){.t{grid-template-columns:1fr auto auto}.t span:nth-child(3){grid-column:1/-1;order:5}}
+.empty{color:var(--mut);padding:10px 0;font-size:14.5px}
+.ap{border:2px solid var(--warn);border-radius:6px;padding:12px 14px;margin-bottom:8px;background:color-mix(in srgb,var(--warn) 9%,var(--panel));animation:glow 1.8s infinite}
+@keyframes glow{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--warn) 22%,transparent)}}
+.ap button{border:0;border-radius:8px;min-height:42px;padding:0 20px;margin-right:8px;font-weight:600;color:#fff;cursor:pointer}.yes{background:#1f7a4d}.no{background:#b3261e}
+.sc{display:grid;grid-template-columns:repeat(3,1fr);gap:0 18px}.sc div{padding:8px 0;border-bottom:1px solid var(--rule)}
+.sc b{display:block;font:400 24px/1.1 var(--disp)}.sc span{font-size:13.5px;color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:14.5px;font-variant-numeric:tabular-nums}
+th{text-align:left;font-weight:600;color:var(--mut);font-size:13.5px;padding:6px;border-bottom:2px solid var(--ink)}td{padding:6px;border-bottom:1px solid var(--rule)}
+.num{text-align:right}.void{text-decoration:line-through;color:var(--mut)}
+dialog{max-width:760px;width:92%;border:1px solid var(--rule);border-radius:10px;background:var(--panel);color:var(--ink);padding:18px}
+dialog::backdrop{background:rgba(10,16,32,.55)}dialog pre{max-height:60vh;overflow:auto;background:var(--paper);padding:12px;border-radius:6px;font-size:12.5px}
+footer{padding-top:14px;border-top:1px solid var(--rule);color:var(--mut);font-size:13.5px}
+.t.human{background:color-mix(in srgb,var(--warn) 10%,transparent)}.t.human code::before{content:"human · ";color:var(--warn)}
+.msg{border:1px solid var(--rule);border-radius:6px;padding:10px 12px;margin-bottom:8px;background:var(--panel)}
+.msg header{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:14px}.msg p{margin:6px 0 8px;white-space:pre-wrap}
+.tag{border:1px solid var(--rule);border-radius:99px;padding:0 9px;font-size:12.5px;color:var(--mut)}
+.note{padding:7px 0;border-bottom:1px solid var(--rule);font-size:14.5px}.msg .ghost{min-height:36px;font-size:14px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<header>
-  <div><h1>🎙️ Khata Speaks</h1><small>Voice-driven workflow for wholesalers · বাংলা · हिन्दी · English</small></div>
-  <div id="status">Not connected</div><div id="timer" style="font-size:13px;opacity:.85"></div>
+<header class="top">
+  <div class="brand"><div class="mark" aria-hidden="true">ख</div><div><h1>Khata Speaks</h1><p>Say the order. The ledger does the rest.</p></div></div>
+  <div class="langs" aria-label="Languages"><span>বাংলা</span><span>हिन्दी</span><span>English</span></div>
+  <div class="live"><div id="timer"></div><div id="status" data-state="idle">Not connected</div></div>
 </header>
+<ol id="flow" aria-label="How an order flows through the agent">
+  <li data-s="voice">Voice</li><li data-s="understand">Understood</li><li data-s="rules">Rules checked</li><li data-s="owner">Owner approval</li><li data-s="invoice">GST invoice</li><li data-s="erp">Posted to ERP</li>
+</ol>
 <main>
-  <div class="metrics">
-    <div class="m"><b id="mLast">–</b><span>Last response latency</span></div>
-    <div class="m"><b id="mMed">–</b><span>Median latency</span></div>
-    <div class="m"><b id="mInv">0</b><span>Invoices committed</span></div>
-    <div class="m"><b id="mVal">₹0</b><span>Value booked</span></div>
-    <div class="m"><b id="mAct">0</b><span>Agent actions</span></div>
-    <div class="m"><b id="mCost">₹0</b><span>Est. AI cost this session</span></div>
-    <div class="m"><b id="mCostInv">–</b><span>Est. AI cost per invoice</span></div>
+  <div class="totals">
+    <div class="fig"><b id="mLast">–</b><span>Last response</span></div>
+    <div class="fig"><b id="mMed">–</b><span>Median response</span></div>
+    <div class="fig"><b id="mInv">0</b><span>Invoices committed</span></div>
+    <div class="fig"><b id="mVal">₹0</b><span>Value booked</span></div>
+    <div class="fig"><b id="mTime">–</b><span>Order to invoice (median)</span></div>
+    <div class="fig"><b id="mAct">0</b><span>Agent actions</span></div>
+    <div class="fig"><b id="mCost">₹0</b><span>AI cost this session</span></div>
+    <div class="fig"><b id="mCostInv">–</b><span>AI cost per invoice</span></div>
   </div>
   <div class="grid">
     <div>
-      <div class="card">
-        <h2>Conversation</h2>
-        <div id="chat"></div>
-        <div class="row">
-          <button id="go">🎤 Start talking</button>
-          <input id="txt" type="text" placeholder="…or type a message" maxlength="400">
-          <button class="ghost" id="send">Send</button>
-          <label style="font-size:13px;display:flex;align-items:center;gap:4px" title="Sends audio only while you speak, to cut cost"><input type="checkbox" id="eco">Eco audio</label>
-          <select id="noise" class="ghost" title="Mixes synthetic noise into the mic stream after the browser's own noise suppression: a worst-case test"><option value="0">Noise: off</option><option value="400">Noise: market</option><option value="900">Noise: loud mandi</option></select>
-        </div>
-        <div class="hint">Use headphones for best results. Typed messages work too (dashed bubble).</div>
-      </div>
-      <div class="card chips">
-        <h2>Try saying (tap to send as text)</h2>
-        <div class="row" style="margin-top:0">
-          <button data-t="Sharma ji ko 10 bori chawal, udhaar mein likh do.">हिन्दी · Sharma, 10 bori rice on credit</button>
-          <button data-t="রহিম ভাইকে ২৫ বস্তা চাল বাকিতে লিখে রাখো।">বাংলা · Rahim, 25 bags, credit (breach)</button>
-          <button data-t="Sell 5 bori sugar to Das Stores for cash.">English · Das, 5 bori sugar, cash</button>
-          <button data-t="Sharma ji ko 10 bori chawal aur 5 bori atta, cash mein.">Multi-item · rice + atta, cash</button>
-          <button data-t="নাহ নাহ, ৭ বস্তা।">Correction · “no no, 7 bags”</button>
-          <button data-t="हाँ, ठीक है।">Say yes · हाँ ठीक है</button>
-          <button data-t="Cancel last entry.">Undo last entry</button>
-        </div>
-      </div>
+      <section class="blk"><h2>At the counter</h2>
+        <div id="chat"><div class="emptychat"><p>Press <b>Start talking</b> and say:</p><p><i>“Sharma ji ko 10 bori chawal, udhaar mein likh do.”</i></p></div></div>
+        <div class="controls"><button id="go">Start talking</button><input id="txt" type="text" placeholder="Or type an order" maxlength="400" aria-label="Type an order"><button class="ghost" id="send">Send</button></div>
+        <div class="controls"><select id="noise" class="ghost" aria-label="Noise test" title="Mixes synthetic noise into your mic after the browser's own noise suppression: a worst-case test"><option value="0">Noise test: off</option><option value="400">Noise test: market</option><option value="900">Noise test: loud mandi</option></select>
+          <label class="eco" title="Sends audio only while you speak, to cut cost"><input type="checkbox" id="eco">Eco audio</label><span class="hint">Use headphones for the cleanest result.</span></div>
+      </section>
+      <section class="blk chips"><h2>Try an order</h2><div class="chiprow">
+        <button data-t="Sharma ji ko 10 bori chawal, udhaar mein likh do.">Hindi: 10 bori rice on credit</button>
+        <button data-t="রহিম ভাইকে ২৫ বস্তা চাল বাকিতে লিখে রাখো।">Bengali: Rahim, 25 bags (over limit)</button>
+        <button data-t="Sell 5 bori sugar to Das Stores for cash.">English: 5 bori sugar, cash</button>
+        <button data-t="Sharma ji ko 10 bori chawal aur 5 bori atta, cash mein.">Two items in one order</button>
+        <button data-t="নাহ নাহ, ৭ বস্তা।">Correct it: “no, 7 bags”</button>
+        <button data-t="हाँ, ठीक है।">Say yes</button>
+        <button data-t="Rahim ko udhaar ke payment ka reminder draft kar do.">Draft a payment reminder</button>
+        <button data-t="আজকের হিসাবের একটা সারাংশ মালিকের জন্য লিখে রাখো।">Bengali daily summary for owner</button>
+        <button data-t="Das Stores said they will need 40 bori rice next week.">Save a spoken note</button>
+        <button data-t="Cancel last entry.">Undo last entry</button></div></section>
     </div>
     <div>
-      <div class="card"><h2>Agent action trail</h2><div id="trail"><div class="empty">Tool calls will appear here with timings.</div></div></div>
-      <div class="card"><h2>Owner approval</h2><div id="appr"><div class="empty">No orders waiting for the owner.</div></div></div>
-      <div class="card"><h2>Session scorecard</h2><div class="sc">
-        <div><b id="sU">0</b><span>Orders understood</span></div>
-        <div><b id="sR">0</b><span>Re-asked (noise / unclear)</span></div>
-        <div><b id="sO">0</b><span>Sent to owner</span></div>
-        <div><b id="sC">0</b><span>Invoices committed</span></div>
-        <div><b id="sG">0</b><span>Unsafe commits blocked</span></div>
-        <div><b id="sE">0</b><span>ERP / GST posts</span></div></div></div>
-      <div class="card"><h2>Ledger &amp; stock (mock system)</h2><div id="ledger"></div>
-        <div class="row"><button class="ghost" id="reset">Reset demo data</button><button class="ghost" id="einv">GST e-invoice JSON</button></div></div>
+      <section class="blk"><h2>What the agent did</h2><div id="trail"><div class="empty">Every tool call lands here with its timing.</div></div></section>
+      <section class="blk"><h2>Waiting for the owner</h2><div id="appr"><div class="empty">No orders waiting for the owner.</div></div></section>
+      <section class="blk"><h2>Messages and notes</h2><div id="outbox"><div class="empty">Try: “Rahim ko payment reminder likh do.” The draft appears here in the customer’s language.</div></div></section>
+      <section class="blk"><h2>Session scorecard</h2><div class="sc">
+        <div><b id="sU">0</b><span>Orders understood</span></div><div><b id="sR">0</b><span>Re-asked (noise or unclear)</span></div><div><b id="sO">0</b><span>Sent to owner</span></div>
+        <div><b id="sC">0</b><span>Invoices committed</span></div><div><b id="sG">0</b><span>Unsafe commits blocked</span></div><div><b id="sE">0</b><span>Straight-through, no human</span></div></div></section>
+      <section class="blk"><h2>Ledger and stock</h2><div id="ledger"></div>
+        <div class="controls"><button class="ghost" id="reset">Reset demo data</button><button class="ghost" id="einv">View GST e-invoice</button><button class="ghost" id="csv">Download CSV</button></div></section>
     </div>
   </div>
+  <footer>Built with Gemini Live (gemini-3.8-live) on Google Cloud. Customers, GSTINs, stock and invoices in this demo are synthetic.</footer>
 </main>
-<dialog id="dlg"><b>Latest GST e-invoice payload</b> <small>(e-invoice style, posted to the mock ERP adapter)</small><pre id="pre"></pre><button class="ghost" onclick="document.getElementById('dlg').close()">Close</button></dialog>
+<dialog id="dlg"><b>Latest GST e-invoice payload</b> <small>(e-invoice style, posted to the ERP adapter)</small><pre id="pre"></pre><button class="ghost" onclick="document.getElementById('dlg').close()">Close</button></dialog>
 <script>
 const $=id=>document.getElementById(id);
-let costInr=0,endAt=0,lastEinv=null,sc={u:0,r:0,o:0,c:0,g:0,e:0},ws=null,micCtx=null,playCtx=null,stream=null,node=null,ready=false,nextT=0,srcs=new Set(),lat=[],acts=0;
+let tStart=null,inOrder=false,newUtter=true,owned=false,times=[],costInr=0,endAt=0,lastEinv=null,sc={u:0,r:0,o:0,c:0,g:0,e:0},ws=null,micCtx=null,playCtx=null,stream=null,node=null,ready=false,nextT=0,srcs=new Set(),lat=[],acts=0;
 const inr=n=>'₹'+Number(n).toLocaleString('en-IN');
-function status(t){$('status').textContent=t}
+function status(t){const e=$('status');e.textContent=t;e.dataset.state=/speaking/i.test(t)?'speak':/listening|connecting/i.test(t)?'listen':'idle'}
+function flow(...s){s.forEach(k=>document.querySelector(`#flow [data-s=${k}]`)?.classList.add('on'))}
+function trackTime(t){
+  if(t.tool==='prepare_order'&&['ready_to_confirm','needs_approval'].includes(t.status))inOrder=true;
+  if(t.tool==='request_approval'&&t.status==='pending_owner')owned=true;
+  if(t.tool==='confirm_order'&&t.status==='committed'){
+    if(tStart&&!owned){times.push((performance.now()-tStart)/1000);$('mTime').textContent=Math.round(median(times))+' s'}
+    tStart=null;owned=false;inOrder=false}
+}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function renderOutbox(s){
+  const o=s.outbox||[],n=s.notes||[],el=$('outbox');
+  if(!o.length&&!n.length){el.innerHTML='<div class="empty">Try: “Rahim ko payment reminder likh do.” The draft appears here in the customer’s language.</div>';return}
+  window._drafts=Object.fromEntries(o.map(m=>[m.id,m.text]));
+  el.innerHTML=o.map(m=>`<div class="msg"><header><b>${esc(m.to)}</b><span class="tag">${esc(m.language)}</span><span class="tag">${esc(m.channel)}</span><span class="tag">draft</span></header><p>${esc(m.text)}</p><button class="ghost" data-copy="${esc(m.id)}">Copy draft</button></div>`).join('')
+   +n.map(x=>`<div class="note"><span class="tag">${esc(String(x.category).replaceAll('_',' '))}</span> <b>${esc(x.customer)}</b>: ${esc(x.text)}</div>`).join('');
+}
+function downloadFiles(files){Object.entries(files).forEach(([n,txt],i)=>setTimeout(()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/csv;charset=utf-8'}));a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)},i*350))}
+function clearFlow(){document.querySelectorAll('#flow li').forEach(l=>l.classList.remove('on'))}
 function showCost(){$('mCost').textContent='₹'+costInr.toFixed(2);$('mCostInv').textContent=sc.c?'₹'+(costInr/sc.c).toFixed(2):'–'}
 setInterval(()=>{const el=$('timer');if(!endAt||!ready){el.textContent='';return}const s=Math.max(0,Math.round((endAt-Date.now())/1000));el.textContent='⏱ '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+' left'},500);
 function bubble(role,text,typed){
-  const c=$('chat'),last=c.lastElementChild;
+  const c=$('chat');c.querySelector('.emptychat')?.remove();const last=c.lastElementChild;
   if(last&&last.dataset.r===role&&!typed&&!last.classList.contains('typed')){last.textContent+=text}
   else{const d=document.createElement('div');d.className='b '+(role==='u'?'u':'a')+(typed?' typed':'');d.dataset.r=role;d.textContent=text;c.appendChild(d)}
   c.scrollTop=c.scrollHeight;
@@ -129,12 +175,17 @@ function playPcm(buf){
   nextT=Math.max(nextT,playCtx.currentTime+0.03);s.start(nextT);nextT+=ab.duration;
   srcs.add(s);s.onended=()=>srcs.delete(s);status('Agent speaking…');
 }
-function bump(){showCost();$('sU').textContent=sc.u;$('sR').textContent=sc.r;$('sO').textContent=sc.o;$('sC').textContent=sc.c;$('sG').textContent=sc.g;$('sE').textContent=sc.e}
+function bump(){showCost();$('sU').textContent=sc.u;$('sR').textContent=sc.r;$('sO').textContent=sc.o;$('sC').textContent=sc.c;$('sG').textContent=sc.g;$('sE').textContent=sc.c?Math.round(100*(sc.c-Math.min(sc.o,sc.c))/sc.c)+'%':'–'}
 function addTool(t){
   if(t.tool==='prepare_order'){if(['ready_to_confirm','needs_approval'].includes(t.status))sc.u++;else sc.r++}
   else if(t.tool==='request_approval'&&t.status==='pending_owner')sc.o++;
   else if(t.tool==='confirm_order'){if(t.status==='committed')sc.c++;else if(t.status==='needs_yes')sc.g++}
-  else if(t.tool==='erp.post_invoice')sc.e++;
+  else if(t.tool==='erp.post_invoice'&&String(t.status).startsWith('20'))sc.e++;
+  if(t.tool==='prepare_order'){clearFlow();flow('voice','understand','rules')}
+  else if(t.tool==='request_approval'||t.tool==='owner_decision')flow('owner')
+  else if(t.tool==='confirm_order'&&t.status==='committed')flow('invoice')
+  else if(t.tool==='erp.post_invoice'&&String(t.status).startsWith('20'))flow('erp');
+  trackTime(t);
   bump();
   acts++;$('mAct').textContent=acts;
   const el=document.createElement('div');
@@ -142,9 +193,11 @@ function addTool(t){
   el.className='t '+(ok?'':(['needs_approval','awaiting_approval','needs_yes'].includes(t.status)?'warn':'bad'));
   el.innerHTML=`<code>${t.tool}</code><span>${t.status}</span><span style="color:var(--mut)">${(t.detail||'').toString().slice(0,60)}</span><span class="ms">${t.ms} ms</span>`;
   const tr=$('trail');if(tr.querySelector('.empty'))tr.innerHTML='';
+  if(['request_approval','owner_decision'].includes(t.tool))el.classList.add('human');
   tr.prepend(el);
 }
 function renderState(s){
+  renderOutbox(s);
   const live=s.invoices.filter(i=>!i.void);
   $('mInv').textContent=live.length;$('mVal').textContent=inr(live.reduce((a,i)=>a+i.amount,0));
   const ap=$('appr');
@@ -165,14 +218,15 @@ function onMsg(e){
   const m=JSON.parse(e.data);
   if(m.type==='ready'){ready=true;endAt=Date.now()+(m.limit||180)*1000;status('Listening…')}
   else if(m.type==='cost'){costInr=m.inr;showCost()}
-  else if(m.type==='user')bubble('u',m.text,!!m.typed)
+  else if(m.type==='user'){if(newUtter&&!inOrder){tStart=performance.now();newUtter=false}bubble('u',m.text,!!m.typed)}
   else if(m.type==='agent')bubble('a',m.text)
   else if(m.type==='interrupted'){stopPlayback();status('Listening… (interrupted)')}
-  else if(m.type==='turn_complete'){setTimeout(()=>{if(ready)status('Listening…')},600)}
+  else if(m.type==='turn_complete'){newUtter=true;setTimeout(()=>{if(ready)status('Listening…')},600)}
   else if(m.type==='latency'){lat.push(m.seconds);$('mLast').textContent=m.seconds.toFixed(2)+' s';$('mMed').textContent=median(lat).toFixed(2)+' s'}
   else if(m.type==='tool')addTool(m)
   else if(m.type==='state')renderState(m)
-  else if(m.type==='reset'){$('trail').innerHTML='<div class="empty">Tool calls will appear here with timings.</div>';costInr=0;acts=0;$('mAct').textContent=0;sc={u:0,r:0,o:0,c:0,g:0,e:0};bump()}
+  else if(m.type==='export')downloadFiles(m.files)
+  else if(m.type==='reset'){$('trail').innerHTML='<div class="empty">Tool calls will appear here with timings.</div>';clearFlow();costInr=0;acts=0;$('mAct').textContent=0;sc={u:0,r:0,o:0,c:0,g:0,e:0};bump()}
   else if(m.type==='error'||m.type==='info'){status(m.message);if(m.type==='error')stop(true)}
 }
 const worklet=`class Cap extends AudioWorkletProcessor{constructor(){super();this.r=sampleRate/16000;this.a=0;this.s=0;this.o=[]}
@@ -221,7 +275,7 @@ async function start(){
   connectWs(true);
 }
 function resetSession(){
-  sc={u:0,r:0,o:0,c:0,g:0,e:0};lat=[];costInr=0;acts=0;
+  clearFlow();tStart=null;inOrder=false;newUtter=true;owned=false;times=[];$('mTime').textContent='–';sc={u:0,r:0,o:0,c:0,g:0,e:0};lat=[];costInr=0;acts=0;
   $('mAct').textContent=0;$('mLast').textContent='–';$('mMed').textContent='–';
   $('trail').innerHTML='<div class="empty">Tool calls will appear here with timings.</div>';bump();
 }
@@ -231,14 +285,14 @@ function connectWs(){
   status('Connecting…');
   ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');ws.binaryType='arraybuffer';
   ws.onmessage=onMsg;ws.onclose=()=>{if(ready)stop(true)};
-  $('go').textContent='⏹ Stop';$('go').classList.add('on');
+  $('go').textContent='Stop session';$('go').classList.add('on');
 }
 function stop(fromServer){
   ready=false;stopPlayback();
   try{ws&&ws.close()}catch(e){}ws=null;
   if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
   if(micCtx)micCtx.close();micCtx=null;node=null;
-  $('go').textContent='🎤 Start talking';$('go').classList.remove('on');
+  $('go').textContent='Start talking';$('go').classList.remove('on');
   if(!fromServer)status('Stopped');
 }
 $('go').onclick=()=>ws?stop():start();
@@ -251,6 +305,8 @@ $('send').onclick=()=>{sendText($('txt').value);$('txt').value=''};
 $('txt').onkeydown=e=>{if(e.key==='Enter'){sendText($('txt').value);$('txt').value=''}};
 document.querySelectorAll('.chips button').forEach(b=>b.onclick=()=>sendText(b.dataset.t));
 $('appr').onclick=e=>{const b=e.target.closest('button[data-d]');if(!b||!ws)return;ws.send(JSON.stringify({type:'owner',draft_id:b.dataset.d,approve:b.dataset.a==='1'}))};
+$('csv').onclick=()=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'export'}));else status('Start a session first')};
+$('outbox').onclick=e=>{const b=e.target.closest('button[data-copy]');if(!b)return;navigator.clipboard?.writeText(window._drafts[b.dataset.copy]||'');b.textContent='Copied'};
 $('einv').onclick=()=>{$('pre').textContent=lastEinv?JSON.stringify(lastEinv,null,2):'No invoice committed yet.';$('dlg').showModal()};
 $('reset').onclick=()=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'reset'}))};
 renderState({invoices:[],pending:[],customers:[{name:'Rahim Traders',limit:50000,due:35000},{name:'Sharma Kirana',limit:100000,due:20000},{name:'Das Stores',limit:60000,due:5000},{name:'Rahman Stores',limit:40000,due:10000}],stock:[{name:'Rice',rate:1950,stock:180},{name:'Atta',rate:1650,stock:90},{name:'Sugar',rate:2150,stock:60}]});

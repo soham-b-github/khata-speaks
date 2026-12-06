@@ -178,6 +178,35 @@ def test_read_tools_answer_questions():
     assert "orders_needing_owner_approval" in b.get_summary()
 
 
+def test_gstin_validation_and_erp_rejection():
+    from backend import valid_gstin, seed_customers, SELLER
+    assert valid_gstin("27AAPFU0939F1ZV")                       # published sample
+    assert not valid_gstin("27AAPFU0939F1ZX") and not valid_gstin("hello")
+    assert all(valid_gstin(c["gstin"]) for c in seed_customers().values()) and valid_gstin(SELLER["Gstin"])
+    b = fresh()
+    b.customers["C002"]["gstin"] = "19AAACS2222B1Z0"          # corrupt the buyer GSTIN
+    r = b.prepare_order("Sharma", "rice", 1, payment="cash")
+    c = b.confirm_order(r["draft_id"], "yes")
+    assert c["status"] == "committed" and c["erp"]["status"] == 400
+    assert any(t["tool"] == "erp.post_invoice" and "Rejected" in t["status"] for t in b.trail)
+
+
+def test_csv_seed_messages_notes_and_export():
+    b = fresh()
+    assert b.customers["C001"]["name"] == "Rahim Traders" and b.customers["C001"]["language"] == "Bengali"
+    assert b.items["rice"]["stock"] == 180 and b.items["rice"]["hsn"] == "1006"
+    d = b.draft_message("Rahim", "নমস্কার, আপনার বকেয়া ₹35,000।", purpose="payment reminder")
+    assert d["status"] == "drafted" and d["language"] == "Bengali" and b.outbox[0]["status"] == "draft"
+    assert b.draft_message("owner", "Today's summary", language="English")["to"] == "Owner"
+    assert b.draft_message("Nobody Ltd", "hi")["status"] == "not_found"
+    n = b.log_note("Das", "demand signal", "Needs 40 bori rice next week")
+    assert n["category"] == "demand_signal" and b.log_note("Das", "weird", "x")["category"] == "other"
+    r = b.prepare_order("Das", "rice", 1, payment="cash"); b.confirm_order(r["draft_id"], "yes")
+    files = b.export_csv()
+    assert set(files) == {"ledger.csv", "stock.csv", "invoices.csv", "messages.csv"}
+    assert "INV-0001" in files["invoices.csv"] and "Das Stores" in files["invoices.csv"] and files["ledger.csv"].startswith("\ufeff")
+
+
 def test_garbage_or_echo_cannot_commit():
     b = fresh()
     r = b.prepare_order("Sharma", "rice", 10)

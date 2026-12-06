@@ -15,7 +15,8 @@ Nothing is written until the trader says an explicit yes (checked in code); cred
 | `backend.py` | Mock inventory/ledger/invoices, rules engine, approvals, undo |
 | `static/index.html` | Web UI: transcript, action trail, owner approval, ledger |
 | `deploy.sh` / `kill_switch.sh` | One-command Cloud Run deploy with credit-safe limits / emergency stop |
-| `test_backend.py` | 19 backend tests (`python test_backend.py`) |
+| `data/*.csv` | Editable seed data: customers (limits, GSTIN, language) and items (rates, HSN, GST) |
+| `test_backend.py` | 21 backend tests (`python test_backend.py`) |
 | `cost_report.py` | Turns Gemini Live usage logs into a measured cost per turn / invoice |
 
 ## Run locally
@@ -54,3 +55,9 @@ Cost grows with conversation length because the context is re-billed each turn. 
 ## Credentials
 `.env` (never committed): `GEMINI_API_KEY` = free dev key, `GEMINI_API_KEY_COUPON` = coupon-project key (used only when `USE_COUPON_KEY=1`).
 On Cloud Run the key lives in Secret Manager; or run keyless with `USE_VERTEX=1` (service account + Vertex AI).
+
+## Beyond the brief
+- **Bonus (spoken contributions -> content):** the agent drafts reminders, restock requests and owner summaries in the *recipient's* language (Bengali/Hindi/English, WhatsApp or SMS) as **drafts** for the owner to send, and files spoken remarks (promise to pay, expected demand, complaint, price feedback) as categorized notes.
+- **Data portability:** one-click CSV export (ledger, stock, invoices, messages; UTF-8 with BOM for Excel/Tally imports). Live state stays transactional in memory per session; production would use Firestore/Cloud SQL.
+- **GST realism:** GSTINs carry the official mod-36 check character and are validated before an e-invoice is posted; the ERP adapter rejects invalid ones (400).
+- **Production integrations (not enabled in the demo):** GST e-invoice (IRP via a GSP), e-way bill and GSTIN-verification APIs; Tally / Zoho Books / Vyapar APIs. The agent calls them as tools; Gemini is not the API.
