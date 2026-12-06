@@ -14,6 +14,11 @@ gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregi
   secretmanager.googleapis.com aiplatform.googleapis.com
 PROJECT_NUMBER=$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')
 SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
+# Cloud Build now runs as the default compute service account; give it the roles it needs (idempotent).
+for ROLE in roles/cloudbuild.builds.builder roles/storage.objectViewer roles/artifactregistry.writer roles/logging.logWriter; do
+  gcloud projects add-iam-policy-binding "$PROJECT_ID" --member="serviceAccount:$SA" --role="$ROLE" --condition=None >/dev/null
+done
+echo "Waiting 30 s for IAM changes to propagate..."; sleep 30
 COMMON="GEMINI_LIVE_MODEL=gemini-3.8-live,GEMINI_API_VERSION=v1beta,MAX_SESSION_SECONDS=180,MAX_SESSIONS=3,PER_IP_PER_HOUR=8,DAILY_SESSION_CAP=120,SILENCE_MS=400"
 if [ "$MODE" = "key" ]; then
   : "${COUPON_KEY:?export COUPON_KEY=<Gemini API key created in the coupon project>}"
