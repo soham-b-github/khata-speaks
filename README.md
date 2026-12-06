@@ -53,7 +53,7 @@ Cost grows with conversation length because the context is re-billed each turn. 
 `CONTEXT_COMPRESSION_TRIGGER=4000` in `.env` (sliding-window compression; test before relying on it).
 
 ## Credentials
-`.env` (never committed): `GEMINI_API_KEY` = free dev key, `GEMINI_API_KEY_COUPON` = coupon-project key (used only when `USE_COUPON_KEY=1`).
+`.env` : `GEMINI_API_KEY` = free dev key, `GEMINI_API_KEY_COUPON` = coupon-project key (used only when you have any coupon, then set `USE_COUPON_KEY=1`).
 On Cloud Run the key lives in Secret Manager; or run keyless with `USE_VERTEX=1` (service account + Vertex AI).
 
 ## Beyond the brief
