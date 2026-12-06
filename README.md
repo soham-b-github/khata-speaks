@@ -7,7 +7,6 @@ Built with **Gemini Live (`gemini-3.8-live`, native audio)** on **Google Cloud**
 
 | | |
 |---|---|
-| Live demo | [Open Khata Speaks](REPLACE_WITH_CLOUD_RUN_URL) |
 | Demo video (under 2 min) | [Watch](REPLACE_WITH_VIDEO_URL) |
 | Author | Soham Bhattacharya |
 
