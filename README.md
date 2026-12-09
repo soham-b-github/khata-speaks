@@ -5,10 +5,10 @@
 A real-time voice agent for wholesale counters and mandis. A trader says one sentence in Bengali, Hindi or English, and the agent turns it into a checked, confirmed, GST-ready invoice, asking the owner for approval only when judgment is needed.
 Built with **Gemini Live (`gemini-3.8-live`, native audio)** on **Google Cloud** for the *Build with Google Gemini: Voice & Conversational AI Challenge*, problem statement **PS 02: Voice-Driven Agentic Workflow Automation**.
 
-| | |
+| Descripton | Link |
 |---|---|
-| Demo video (under 2 min) | [Watch](REPLACE_WITH_VIDEO_URL) |
-| Author | Soham Bhattacharya |
+| Demo video (under 2 min) | [Watch](https://www.youtube.com/watch?v=bS1ZEb4zq7s) |
+| Author | [Soham Bhattacharya](https://www.linkedin.com/in/bhattacharyasoham026/) |
 
 ![Khata Speaks working prototype](docs/screenshot-1.png)
 ![Khata Speaks working prototype](docs/screenshot-2.png)
